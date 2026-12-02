@@ -6,7 +6,7 @@
 // system hands each `ContentState` to this process to render.
 //
 // (The extension's name is now narrower than its contents. It is deliberately NOT renamed: the
-// bundle id com.standardsoftwaresolutions.opencircuit.WorkoutWidget is a registered App ID under
+// bundle id com.bayoubrains.dualcircuit.WorkoutWidget is a registered App ID under
 // the paid team and is embedded in shipped builds, so renaming it costs a provisioning round-trip
 // and buys nothing.)
 

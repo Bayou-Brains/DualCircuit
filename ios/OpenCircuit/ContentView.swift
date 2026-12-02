@@ -163,6 +163,10 @@ struct ContentView: View {
     /// link is `ready`. A user "Scan & connect" never sets this, so the auto-refresh can't
     /// fire on top of a manual connect.
     @State private var pendingAutoSync = false
+    /// Fork (build 113): what armed the pending app-open sync, for `AutoSyncLog`.
+    @State private var autoSyncTrigger: AutoSyncLog.Trigger = .foreground
+    /// Fork (build 113): guards the dual-mode ring auto-sync against overlapping runs.
+    @State private var dualAutoSyncRunning = false
     /// Live heart rate when the app opens (decision 81): one foreground activation's memory.
     @State private var autoLiveHR = AutoLiveHeartRateCoordinator()
     /// Tracks whether the ring was at 100 % (charged) in the current connection so the
@@ -204,7 +208,8 @@ struct ContentView: View {
         if case .connected = scanner.state { return true } else { return false }
     }
 
-    var body: some View {
+    // Split into stages so Xcode 26.2's type checker can handle the long modifier chain.
+    private var bodyStage1: some View {
         // Five-tab bottom navigation. Each tab wraps its own NavigationStack; the app-level lifecycle
         // (launch tasks, foreground refresh, Health flush, alerts, battery, onboarding) is attached to
         // the TabView below so it runs regardless of which tab is active — exactly once, not per tab.
@@ -297,6 +302,10 @@ struct ContentView: View {
                     else { scanner.setLocalStore(LocalStore(modelContext)) }
                     Task { await loadTrends(.syncFinished) }
                 }))
+    }
+
+    private var bodyStage2: some View {
+        bodyStage1
             // The strap's workout (#227): its sheet, the interrupted-workout offer, the landing pass.
             // …and "Start Workout" from Shortcuts / Siri / the Action button (WorkoutShortcutIntent.swift).
             .modifier(workoutHooks)
@@ -350,6 +359,13 @@ struct ContentView: View {
                 // (`HealthAlertDefaults.thresholds`, `evaluateReminders`); the headache keys have no
                 // such accessor yet, so the launch path owns it.
                 HeadacheDefaults.register()
+                // Fork (build 113): a COLD launch never reaches the `onChange(of: scenePhase)` below —
+                // SwiftUI delivers no change for the initial `.active` — so opening the app from scratch
+                // armed no sync and the user had to tap Sync. Run the same idempotent activation here.
+                if scenePhase == .active {
+                    autoSyncTrigger = .launch
+                    handleForegroundActivation()
+                }
                 // T6 — ORPHANED workout-in-progress flag (crash mid-workout): if the app was KILLED
                 // during a workout, `stop()`/`endSportSession()` never ran, so the DURABLE flag is
                 // still set on this fresh process with NO live workout to resume (full session resume
@@ -407,6 +423,10 @@ struct ContentView: View {
                 await calibration.refreshLatestEstimateIfNeeded(minInterval: 0)
 #endif
             }
+    }
+
+    var body: some View {
+        bodyStage2
             // Foreground auto-refresh: reconnect to the last-known ring and pull fresh data
             // when the app becomes active, so opening it after a while shows updated vitals
             // without a manual Scan/Sync.
@@ -942,18 +962,6 @@ struct ContentView: View {
                     .font(.caption)
             }
             .padding(.top, 4)
-            // OpenCircuit is free with no ads or subscription — this is the one ask, placed next to
-            // the maker credit rather than anywhere it could interrupt actually using the app. Same
-            // destination as the Profile ▸ Settings ▸ About link (`UserProfileSettingsView`).
-            Link(destination: URL(string: "https://buymeacoffee.com/standardsoftware")!) {
-                HStack(spacing: 5) {
-                    Image(systemName: "cup.and.saucer.fill")
-                    Text("Support Development")
-                }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(Theme.accent)
-            }
-            .padding(.top, 10)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 8)
@@ -1534,6 +1542,10 @@ struct ContentView: View {
     /// same path as a foreground activation) instead of doing nothing.
     @MainActor
     private func forceSync() async {
+        if DualDeviceMode.isEnabled() {   // fork: Dual-Device Mode syncs both, one after the other
+            await forceSyncBoth()
+            return
+        }
         if !ringActive {
             // The Helio Strap (#215): the same pull-to-refresh, through its own session.
             guard let strap = helioSession, strap.ready else {
@@ -1572,12 +1584,94 @@ struct ContentView: View {
         }
     }
 
+    // MARK: Dual-Device Mode (fork)
+
+    /// Pull-to-refresh / Sync with Dual-Device Mode on: each set-up device in `DualSyncPlan.manual`
+    /// order (the strap, then the ring), each bounded by its own wait, so an absent or charging device
+    /// is skipped and never blocks the other. Then both Health passes, so readings one device held back
+    /// for the other's sync (`DualDeviceConfig.healthHorizon`) are written now.
+    @MainActor
+    private func forceSyncBoth() async {
+        for family in DualSyncPlan.manual(configured: DualDeviceMode.configured()) {
+            switch family {
+            case .zeppOS: await syncStrapForDual()
+            case .ringConn: await syncRingForDual()
+            }
+        }
+        await flushBothForDual()
+    }
+
+    @MainActor
+    private func syncStrapForDual() async {
+        helio.setLocalStore(LocalStore(modelContext))
+        _ = helio.reconnectKnown()
+        for _ in 0 ..< 100 where helio.session?.ready != true {   // ~10 s to come into range
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard let strap = helio.session, strap.ready else { return }   // absent: on to the ring
+        if !strap.syncing { strap.syncHistory(manual: true) }
+        for _ in 0 ..< 20 where !strap.syncing { try? await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0 ..< 1_200 where strap.syncing { try? await Task.sleep(for: .milliseconds(100)) }   // ~120 s cap
+    }
+
+    @MainActor
+    private func syncRingForDual() async {
+        guard scanner.hasSavedRing else { return }
+        if scanner.session?.ready != true { _ = scanner.reconnectKnownPeripheral() }
+        for _ in 0 ..< 100 where scanner.session?.ready != true {   // ~10 s to come into range
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard let ring = scanner.session, ring.ready,
+              !ring.syncing, !ring.monitoring, !ring.notStreaming else { return }
+        ring.syncHistory(manual: true)
+        for _ in 0 ..< 20 where !ring.syncing { try? await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0 ..< 950 where ring.syncing { try? await Task.sleep(for: .milliseconds(100)) }      // ~95 s cap
+    }
+
+    /// The strap's Health pass, then the ring's, awaited in turn (one flush at a time).
+    @MainActor
+    private func flushBothForDual() async {
+        guard healthAuthorized else { return }
+        let store = LocalStore(modelContext)
+        if let timeline = helio.session?.timeline ?? HelioConnection.savedPeripheralID.map({
+            SyncDeviceID.timeline(for: .zeppOS(model: HelioSession.displayName), identityID: $0)
+        }) {
+            let nights = helio.session?.lastSyncResult?.nights.map(\.segments) ?? []
+            _ = await HelioConnection.flushStrap(health, store: store, timeline: timeline, nights: nights)
+        }
+        if scanner.hasSavedRing {
+            var segments = scanner.session?.healthSleepSegments ?? []
+            if segments.isEmpty {
+                let persisted = scanner.loadLastCommittedSleepSegments()
+                segments = !persisted.staged.isEmpty ? persisted.staged : persisted.coarse
+            }
+            let r = await health.flushToHealth(store: store, sleepSegments: segments)
+            if r.sleepSegments > 0 { scanner.clearLastCommittedSleepSegments() }
+        }
+        refreshHealthShareState()
+        observability.recordHealthWrite()
+        refreshObservability()
+    }
+
     // MARK: Foreground auto-refresh
 
     /// On foreground: reconnect by identifier (no scan) to the saved ring and ARM a single
     /// debounced history sync for when the link is ready. Conservative: skips entirely if
     /// there's no saved ring or the user is mid-measurement, and never loops.
     private func handleForegroundActivation() {
+        if DualDeviceMode.isEnabled() {
+            // Fork, Dual-Device Mode: a standing reconnect to BOTH saved devices (each syncs on its own
+            // connect path); the primary device's path below then runs as usual.
+            helio.setLocalStore(LocalStore(modelContext))
+            if HelioConnection.hasSavedStrap { _ = helio.reconnectKnown() }
+            if scanner.hasSavedRing { _ = scanner.reconnectKnownPeripheral() }
+            // The ring's app-open sync when the STRAP is the primary device: the ring path below is
+            // skipped then, so before build 113 the ring never auto-synced on open in that setup.
+            if !ringActive, scanner.hasSavedRing {
+                let trigger = autoSyncTrigger
+                Task { await dualRingAutoSync(trigger: trigger) }
+            }
+        }
         if !ringActive {
             // The Helio Strap (#215): a standing reconnect to the saved strap, which syncs on connect.
             helio.setLocalStore(LocalStore(modelContext))
@@ -1613,17 +1707,59 @@ struct ContentView: View {
               !WorkoutSessionManager.isWorkoutInProgressPersisted else { return }
         // Throttle off the most recent of the in-memory OR the PERSISTED last successful sync (#churn):
         // `lastForegroundSync` alone RESET on every app relaunch, so a fresh launch (or a background
-        // relaunch on a ring reconnect) always re-synced — the "open the app → wait ~30 s before I can
-        // start a workout" churn. `observability.lastSuccessfulSync` survives relaunch, so a reconnect/
-        // relaunch within the interval of the last real sync is skipped.
-        let lastSync = [lastForegroundSync, observability.lastSuccessfulSync].compactMap { $0 }.max()
-        if let last = lastSync, Date().timeIntervalSince(last) < Self.autoSyncInterval {
-            pendingAutoSync = false   // synced recently (this session OR a prior one) — skip the re-sync
+        // relaunch on a ring reconnect) always re-synced. In Dual-Device Mode the ring's own last sync
+        // is used, since `lastSuccessfulSync` is also bumped by the strap's syncs.
+        let trigger = autoSyncTrigger
+        autoSyncTrigger = .foreground
+        pendingAutoSync = false
+        let verdict = AutoSyncPolicy.verdict(now: Date(), lastSync: ringThrottleLastSync(),
+                                             busy: false, hasDevice: true)
+        guard verdict == .start else {
+            AutoSyncLog().record(verdict, trigger: trigger, device: "ringconn")
             return
         }
-        pendingAutoSync = false
-        lastForegroundSync = Date()
-        session.syncHistory()
+        // Fork (build 113): the app-open drain, no longer held by the 21:00–11:00 clock floor.
+        let result = session.syncHistoryOnAppOpen()
+        if result == .start { lastForegroundSync = Date() }
+        AutoSyncLog().record(result, trigger: trigger, device: "ringconn")
+    }
+
+    /// The newest successful ring sync the app-open throttle compares against.
+    private func ringThrottleLastSync() -> Date? {
+        let persisted = DualDeviceMode.isEnabled()
+            ? DualDeviceMode.lastSync()[.ringConn]
+            : observability.lastSuccessfulSync
+        return [lastForegroundSync, persisted].compactMap { $0 }.max()
+    }
+
+    /// Fork (build 113), Dual-Device Mode with the strap as the primary device: the ring's app-open
+    /// sync (the strap syncs on its own connect path). Bounded waits; never overlaps itself.
+    @MainActor
+    private func dualRingAutoSync(trigger: AutoSyncLog.Trigger) async {
+        guard !dualAutoSyncRunning, scanner.hasSavedRing else { return }
+        dualAutoSyncRunning = true
+        defer { dualAutoSyncRunning = false }
+        if scanner.session?.ready != true { _ = scanner.reconnectKnownPeripheral() }
+        for _ in 0 ..< 150 where scanner.session?.ready != true {   // ~15 s to come into range
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard let ring = scanner.session, ring.ready else {
+            AutoSyncLog().record(.noDevice, trigger: trigger, device: "ringconn", detail: "dual")
+            return
+        }
+        let busy = ring.syncing || ring.monitoring || ring.workoutHolding
+        let verdict = AutoSyncPolicy.verdict(now: Date(), lastSync: DualDeviceMode.lastSync()[.ringConn],
+                                             busy: busy, hasDevice: true)
+        guard verdict == .start else {
+            AutoSyncLog().record(verdict, trigger: trigger, device: "ringconn", detail: "dual")
+            return
+        }
+        let result = ring.syncHistoryOnAppOpen()
+        AutoSyncLog().record(result, trigger: trigger, device: "ringconn", detail: "dual")
+        guard result == .start else { return }
+        for _ in 0 ..< 20 where !ring.syncing { try? await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0 ..< 950 where ring.syncing { try? await Task.sleep(for: .milliseconds(100)) }   // ~95 s cap
+        await flushBothForDual()
     }
 
     // MARK: Observability (#44)

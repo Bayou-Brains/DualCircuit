@@ -6,7 +6,7 @@
 #   1. Paid Apple Developer Program active; Account Holder has accepted the latest
 #      Program License Agreement in App Store Connect.
 #   2. The app record exists in App Store Connect for bundle id
-#      com.standardsoftwaresolutions.opencircuit.
+#      com.bayoubrains.dualcircuit.
 #   3. An App Store Connect API key (Users and Access -> Integrations -> App Store Connect API):
 #        - download the .p8 once,
 #        - note the Key ID and Issuer ID.

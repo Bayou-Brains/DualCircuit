@@ -54,7 +54,7 @@ enum FirstUnlockGate {
 
 /// The Keychain item itself. One byte of data, never anything personal.
 struct FirstUnlockSentinel {
-    nonisolated static let defaultService = "com.standardsoftwaresolutions.opencircuit.firstUnlockSentinel"
+    nonisolated static let defaultService = "com.bayoubrains.dualcircuit.firstUnlockSentinel"
     let service: String
     let account = "sentinel"
 

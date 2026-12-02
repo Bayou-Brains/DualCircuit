@@ -284,6 +284,23 @@ final class HealthKitWriter {
             && store.authorizationStatus(for: HKQuantityType(.heartRate)) == .sharingAuthorized
     }
 
+    /// Fork (build 113): share status of each store-mirrored kind, for the Export All Data summary —
+    /// a partial grant (e.g. heart rate on, Body Temperature off) is otherwise invisible.
+    func shareStatusByKind() -> [String: String] {
+        guard Self.isAvailable else { return [:] }
+        var out: [String: String] = [:]
+        for kind in LocalStore.healthMirroredKinds + [.steps, .activeEnergy] {
+            guard let type = Self.quantityType(for: kind) else { continue }
+            switch store.authorizationStatus(for: type) {
+            case .sharingAuthorized: out[kind.rawValue] = "authorized"
+            case .sharingDenied: out[kind.rawValue] = "denied"
+            case .notDetermined: out[kind.rawValue] = "not_determined"
+            @unknown default: out[kind.rawValue] = "unknown"
+            }
+        }
+        return out
+    }
+
     /// True when SLEEP specifically is being written to Apple Health right now.
     ///
     /// Deliberately NOT `isShareAuthorized`, which probes HEART RATE as a representative type: the
@@ -2637,6 +2654,8 @@ final class HealthKitWriter {
     /// Always true for an empty log.
     static func ringOwnsNight(_ segments: [SleepSegment], store: LocalStore) -> Bool {
         guard let start = segments.map(\.start).min(), let end = segments.map(\.end).max() else { return true }
+        // Fork, Dual-Device Mode: wait for the strap to sync past the night (it may take it over).
+        guard LocalStore.dualAllowsRingNightWrite(end: end) else { return false }
         return store.nightKeeping(.ringConn, inBedStart: start, inBedEnd: end).keep
     }
 

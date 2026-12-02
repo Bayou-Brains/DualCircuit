@@ -47,7 +47,7 @@ enum RingAlarmStep: Equatable {
 final class RingAlarmController {
     static let shared = RingAlarmController()
 
-    private let log = Logger(subsystem: "com.standardsoftwaresolutions.opencircuit", category: "alarm")
+    private let log = Logger(subsystem: "com.bayoubrains.dualcircuit", category: "alarm")
     private let defaults: UserDefaults
 
     enum Key {
@@ -285,7 +285,7 @@ final class RingAlarmController {
     /// link is busy: a missed buzz on a notification is not worth contending the BLE link for.
     func buzzForAlert() {
         // Ring only: with the Helio Strap active the ring is not touched (decision 1, #215).
-        guard buzzAlertsEnabled, ActiveDeviceChoiceStore.persisted() == .ringConn else { return }
+        guard buzzAlertsEnabled, DualDeviceMode.drivesRing() else { return }
         RingScanner.shared.session?.vibrate(.notification)
     }
 

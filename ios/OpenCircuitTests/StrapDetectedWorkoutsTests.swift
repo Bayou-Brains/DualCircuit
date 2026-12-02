@@ -35,10 +35,24 @@ private enum Record {
     static func message(_ n: UInt64, _ body: [UInt8]) -> [UInt8] { varint(n << 3 | 2) + varint(UInt64(body.count)) + body }
 
     static func summary(start: UInt64, duration: UInt64, kcal: UInt64, sport: UInt64) -> [UInt8] {
-        [0x00, 0x80] + message(1, Array("2.1".utf8))
-            + message(2, field(1, start) + field(3, 39) + field(13, sport == 0xdf ? 257 : 1))
-            + message(3, field(1, sport)) + message(7, field(1, duration) + field(2, duration))
-            + message(16, field(1, kcal)) + message(19, field(1, 118) + field(2, 151) + field(3, 92))
+        // Built step by step: Xcode 26.2's type checker times out on the one-expression form.
+        let dualKind: UInt64 = sport == 0xdf ? 257 : 1
+        var times: [UInt8] = field(1, start)
+        times += field(3, 39)
+        times += field(13, dualKind)
+        var span: [UInt8] = field(1, duration)
+        span += field(2, duration)
+        var hr: [UInt8] = field(1, 118)
+        hr += field(2, 151)
+        hr += field(3, 92)
+        var out: [UInt8] = [0x00, 0x80]
+        out += message(1, Array("2.1".utf8))
+        out += message(2, times)
+        out += message(3, field(1, sport))
+        out += message(7, span)
+        out += message(16, field(1, kcal))
+        out += message(19, hr)
+        return out
     }
 
     /// A 1 Hz track from a minute before `start` to a minute after the end, a block every 30 s.
@@ -181,7 +195,7 @@ final class StrapDetectedWorkoutsTests: XCTestCase {
         let device = FakeZeppDevice(authKey: ZeppHex.bytes(keyHex)!, privateKey: Array(UInt8(0x81)...UInt8(0x98)),
                                     random: Array(UInt8(0xf0)...UInt8(0xff)), writeLength: 244)
         device.services = [(0x0000, 0), (0x000A, 1), (0x001D, 0), (0x0029, 0), (0x0043, 0), (0x0047, 0), (0x0082, 0)]
-        device.deviceInfoReply = [0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0] + Array("9.9.9.9".utf8) + [0] + Array("1.2.3.4".utf8) + [0]
+        device.deviceInfoReply = ([0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0] as [UInt8]) + zeppTestFirmwareTail
         device.startReplyTrailingZero = true
         return device
     }

@@ -31,7 +31,7 @@ private let sServices: [(endpoint: UInt16, flag: UInt8)] = [
     (0x0082, 0),
 ]
 private let sDeviceInfoReply: [UInt8] = [0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0]
-    + Array("9.9.9.9".utf8) + [0] + Array("1.2.3.4".utf8) + [0]
+    + zeppTestFirmwareTail
 
 /// A strap holding only stress, `count` minutes from `start`.
 private func makeStressStrap(start: TimeInterval, count: Int) -> FakeZeppDevice {
@@ -638,8 +638,10 @@ final class DayTimelineLoadTests: XCTestCase {
         try store.recordDaytimeTemperature(35.0, at: at(9 * 60))
         try store.recordDaytimeTemperature(35.4, at: at(10 * 60))
         try store.recordDaytimeTemperature(36.9, at: at(13 * 60))   // the ring, in the strap's time: not drawn
-        try insert(store, .temperature, [13 * 60, 14 * 60, 15 * 60], value: { 32 + ($0 - 780) / 120 }, device: strap)
-        try insert(store, .temperature, [3 * 60], value: { _ in 34.0 }, device: .ringConn)   // the ring's night rows: never on this chart
+        let strapMinutes: [Double] = [780, 840, 900]
+        try insert(store, .temperature, strapMinutes, value: { (m: Double) -> Double in 32 + (m - 780) / 120 }, device: strap)
+        let ringMinutes: [Double] = [180]
+        try insert(store, .temperature, ringMinutes, value: { _ in 34.0 }, device: .ringConn)   // the ring's night rows: never on this chart
 
         let temp = await DayTimeline.loadAsync(container: store.context.container, day: dayStart).day(.skinTemp)
         XCTAssertEqual(temp.series.map(\.family), [.ringConn, .zeppOS])

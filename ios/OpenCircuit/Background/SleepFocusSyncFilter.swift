@@ -278,9 +278,10 @@ private enum SleepFocusSyncRunner {
             let store = LocalStore(container: container)
             // #215 phase 4, decision 1: the chosen device's drain only. With the Helio Strap chosen the
             // ring's scanner is never constructed; the strap's drain runs instead.
-            if BackgroundDrain(ActiveDeviceChoiceStore.persisted()) == .strap {
+            if BackgroundDrain(ActiveDeviceChoiceStore.persisted()) == .strap || DualDeviceMode.isEnabled() {
                 await runStrap(store: store, focusEnd: focusEnd)
-                return
+                // Fork, Dual-Device Mode: the strap first (sleep priority), then the ring's drain below.
+                if !DualDeviceMode.isEnabled() || !RingScanner.hasSavedRingToRestore { return }
             }
             let service = RingBackgroundSyncService(store: store, health: HealthKitWriter())
 

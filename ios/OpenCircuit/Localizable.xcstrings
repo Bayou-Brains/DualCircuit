@@ -8577,22 +8577,6 @@
         }
       }
     },
-    "Buy Me a Coffee" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buy Me a Coffee"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buy Me a Coffee"
-          }
-        }
-      }
-    },
     "buzz" : {
       "localizations" : {
         "de" : {
@@ -30696,22 +30680,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "domingo"
-          }
-        }
-      }
-    },
-    "Support Development" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Entwicklung unterstützen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apoyar el desarrollo"
           }
         }
       }

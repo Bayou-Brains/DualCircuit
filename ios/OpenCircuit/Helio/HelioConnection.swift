@@ -21,7 +21,7 @@ final class HelioConnection: NSObject {
     static let shared = HelioConnection()
 
     /// Constant for the life of the app: iOS hands restored state back by this identifier.
-    static let restoreIdentifier = "com.standardsoftwaresolutions.opencircuit.helio"
+    static let restoreIdentifier = "com.bayoubrains.dualcircuit.helio"
     /// The strap's CoreBluetooth identifier (per install, never its MAC).
     nonisolated static let savedPeripheralKey = "helio.peripheralID.v1"
     /// How long a foreground search runs before it reports "not found".
@@ -184,7 +184,7 @@ final class HelioConnection: NSObject {
     @discardableResult
     func reconnectKnown() -> Bool {
         endedBusyAt = nil
-        guard ActiveDeviceChoiceStore.persisted() == .helioStrap,
+        guard DualDeviceMode.drivesStrap(),   // fork: the primary device, or Dual-Device Mode
               let id = Self.savedPeripheralID, let uuid = UUID(uuidString: id) else { return false }
         if state == .connecting || (state == .connected && session != nil) { return true }
         // #372: a search past a refusing strap is running; the saved strap is the one that refused.
@@ -485,7 +485,7 @@ final class HelioConnection: NSObject {
         // the ring meanwhile. A strap that never passed the first-write guard writes nothing once
         // it's no longer chosen; its rows stay pending for its next sync.
         if let identity { ActiveWearable.shared.recordIdentity(identity) }
-        guard mayFlush(timeline: timeline, strapChosen: ActiveDeviceChoiceStore.shared.isHelio,
+        guard mayFlush(timeline: timeline, strapChosen: ActiveDeviceChoiceStore.shared.isHelio || DualDeviceMode.isEnabled(),
                        wearable: ActiveWearable.shared) else {
             helioLog.notice("helio: Health flush skipped: switched away before the strap had an identity")
             return nil
@@ -746,7 +746,7 @@ extension HelioConnection: HelioBackgroundLink {
     /// the strap coming back (or still in range) can wake the app later. Never after a quiet ending
     /// (decision 7). The reconnect itself doesn't sync: `HelioWakePolicy`'s cooldown sees the run.
     func rearmAfterTeardown() {
-        guard ActiveDeviceChoiceStore.persisted() == .helioStrap, !busyLatchHolds, Self.hasSavedStrap else { return }
+        guard DualDeviceMode.drivesStrap(), !busyLatchHolds, Self.hasSavedStrap else { return }
         if peripheral == nil || peripheral?.state == .disconnected, state == .idle {
             reconnectKnown()
         } else {
@@ -957,7 +957,7 @@ extension HelioConnection: CBCentralManagerDelegate {
             let expected = !wantConnection
             if rearmOnDisconnect {
                 rearmOnDisconnect = false
-                if ActiveDeviceChoiceStore.persisted() == .helioStrap, !busyLatchHolds { wantConnection = true }
+                if DualDeviceMode.drivesStrap(), !busyLatchHolds { wantConnection = true }
             }
             if wantConnection, central.state == .poweredOn {
                 state = .connecting

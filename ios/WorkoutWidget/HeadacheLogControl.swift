@@ -28,7 +28,7 @@ struct HeadacheLogControl: ControlWidget {
 
     /// Stable identity for this control. Changing it would orphan the control users have already
     /// placed in Control Centre / on their Lock Screen, so it is fixed for good.
-    static let kind = "com.standardsoftwaresolutions.opencircuit.HeadacheLogControl"
+    static let kind = "com.bayoubrains.dualcircuit.HeadacheLogControl"
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind) {

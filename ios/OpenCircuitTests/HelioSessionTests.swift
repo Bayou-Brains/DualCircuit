@@ -89,7 +89,11 @@ private func hrvData() -> [UInt8] {
 
 /// One SpO₂ record (version 02, 65-byte record): automatic, 96 %.
 private func spo2Data() -> [UInt8] {
-    [0x02] + le32(UInt32(midnight + 1800)) + [0x80 | 96] + [UInt8](repeating: 0, count: 60)
+    var bytes: [UInt8] = [0x02]
+    bytes += le32(UInt32(midnight + 1800))
+    bytes.append(0x80 | 96)
+    bytes += [UInt8](repeating: 0, count: 60)
+    return bytes
 }
 
 /// The endpoints a Helio lists, with the controls (§3.5): find encrypted, alarms plaintext.
@@ -101,7 +105,7 @@ private let helioServices: [(endpoint: UInt16, flag: UInt8)] = [
 /// A device-info reply (§5.3): `02 01`, flags 0x0C (hardware + firmware, no bit-0 blob), then the two
 /// NUL-terminated versions. Made-up versions; the hardware one matches the fake DIS read.
 private let deviceInfoReply: [UInt8] = [0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0]
-    + Array("9.9.9.9".utf8) + [0] + Array("1.2.3.4".utf8) + [0]
+    + zeppTestFirmwareTail
 
 private func makeStrap(authKey: String = keyHex) -> FakeZeppDevice {
     let device = FakeZeppDevice(authKey: ZeppHex.bytes(authKey)!, privateKey: strapPrivateKey, random: strapRandom,
@@ -1120,7 +1124,7 @@ final class HelioKeyStoreTests: XCTestCase {
     func testTheKeychainRoundTripsAndForgets() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { UserDefaults().removePersistentDomain(forName: suite) }
-        let store = HelioKeyStore(service: "com.standardsoftwaresolutions.opencircuit.tests.helio", account: "t", defaults: defaults)
+        let store = HelioKeyStore(service: "com.bayoubrains.dualcircuit.tests.helio", account: "t", defaults: defaults)
         store.forget()
         // An unsigned test host (`CODE_SIGNING_ALLOWED=NO`) has no keychain entitlement, so every
         // SecItem call fails with errSecMissingEntitlement (-34018). That is the harness, not the

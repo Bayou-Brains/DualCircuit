@@ -1,4 +1,139 @@
-# OpenCircuit
+# DualCircuit
+
+**RingConn + Amazfit Helio Strap, together.** DualCircuit is a fork of
+[**OpenCircuit**](https://github.com/perezjuanj/OpenCircuit) by **Juan Perez** ([@perezjuanj](https://github.com/perezjuanj)),
+the local-first, no-cloud iPhone app that reads the RingConn ring and the Amazfit Helio Strap over Bluetooth and
+writes their data to Apple Health. All of OpenCircuit's work, decoding and design is upstream's; DualCircuit adds:
+
+- **Dual-Device auto-sync** — wear the ring and the strap; both are synced one after the other (manually and in the
+  background), and an absent device never blocks the other.
+- **Gap-filling with zero double counting** — where only one device recorded, its data is used; where both did,
+  Apple Health still gets each window once.
+- **Priority or Weighted Average blending** — pick one device per metric (Priority), or mix both by per-metric
+  weights (Weighted Average).
+- **Compare view** — RingConn vs Helio Strap vs the Combined stream, per metric and day, with coverage and the mean
+  offset between the two sensors; both devices' sleep timelines side by side.
+
+App name **DualCircuit**, bundle id `com.bayoubrains.dualcircuit`. Source: [Bayou-Brains/DualCircuit](https://github.com/Bayou-Brains/DualCircuit).
+Everything below the line is the upstream OpenCircuit README, unchanged except where noted
+(its "one wearable at a time" text describes the default, with Dual-Device Mode off).
+
+> ### Dual-Device Mode (RingConn + Amazfit Helio Strap together)
+>
+> **Off by default**; with it off the app behaves exactly like upstream OpenCircuit.
+>
+> **Turn it on:** Profile ▸ Device ▸ **Both (RingConn + Helio Strap)**.
+> - The ring keeps working as it does now; nothing about its pairing changes.
+> - Tap **Amazfit Helio Strap** on the same screen to set the strap up (the Zepp key sign-in or paste, then
+>   **Connect the Helio Strap**). In Dual mode this connects the strap *alongside* the ring; it never
+>   disconnects the ring or touches its saved pairing, and setting up the ring never touches the strap's key.
+> - The **primary device** (the one marked *In use*) only decides whose screens the app shows. Keep the ring as
+>   primary for the ring's dashboard; both devices sync either way.
+>
+> **Syncing**
+> - *Pull to refresh / Sync:* the strap, then the ring, one after the other. Each waits at most ~10 s to come
+>   into range and then for its own bounded drain, so a strap on the charger or a ring left at home is skipped
+>   and never blocks the other. Afterwards both Apple Health passes run.
+> - *Background (BGTask, ~30 s):* the device that synced least recently goes first; the second is attempted only
+>   if at least 10 s of the budget is left. The Sleep Focus wake runs the strap, then the ring.
+> - The ring still clears its buffer when it syncs, so every ring reading is persisted locally first (tagged with
+>   its device) exactly as upstream; the strap's "keep" acknowledgement behaviour is unchanged.
+>
+> **Combining the data (gap-filling + per-metric priority, never double-counted)**
+>
+> | Metric | Both devices have data for the window | Only one has data |
+> |---|---|---|
+> | Heart rate, active energy, exercise minutes | Helio Strap (5-min windows) | that device |
+> | Steps | Helio Strap (15-min windows) — one device per window, never summed | that device |
+> | SpO2, HRV, skin temperature, respiratory rate | RingConn (30-min windows) | that device |
+> | Sleep | Helio Strap for a night it staged with native sleep stages; otherwise RingConn. One session per night. | that device |
+>
+> How double counting is prevented in Apple Health:
+> - Each Health write only includes a reading when the other device doesn't win its window.
+> - A device's readings wait (are not written yet) until the other device has synced past them, so the winner
+>   is known before anything is written. A device that hasn't synced for 4 h (charging, not worn, not set up
+>   yet) is treated as absent and never holds the other back.
+> - Once a window is in Apple Health it stands: a device that comes back late with the same window yields to it.
+> - Steps are stored per window as they arrive (one device per 15-min bucket); a ring bucket the strap later
+>   reports is replaced locally before it reaches Health.
+> - Nights: a strap night with native stages takes over a ring night that is only stored locally (the ring's raw
+>   records stay in its archive); a night already written to Health or edited by hand is never replaced.
+>   Naps detected by both devices are written once.
+>
+> **Weighted Average (optional, instead of Priority).** Profile ▸ Device ▸ *Combining both devices* ▸
+> **Weighted Average**. Where both devices recorded the same window, their readings are mixed by per-metric
+> weights instead of picking one device; gap-filling is unchanged (a device alone in a window counts 100 %).
+>
+> | Metric | Default weight | Window |
+> |---|---|---|
+> | Heart rate | 70 % strap / 30 % ring | 5 min |
+> | Steps (window totals mixed, never summed) | 70 % strap / 30 % ring | 15 min |
+> | HRV, SpO2, skin temperature | 70 % ring / 30 % strap | 30 min |
+>
+> - Each metric has a slider (0–100 %, 5 % steps), plus **Reset all to 50/50** and **Restore defaults**.
+> - The mix is written to Apple Health **once**, carried by the device with the larger weight (a 50/50 tie
+>   goes to the Priority device); the other device's rows for that window are not written. Daily summaries
+>   and charts use the same mixed values. Steps: the window's stored rows are rescaled to
+>   *strap % × strap total + ring % × ring total*.
+> - 0 % / 100 % is exactly Priority for that metric with the 100 % device. Weights apply to what is written
+>   from then on; anything already in Apple Health stays (first write stands).
+> - Sleep is never averaged (stages are discrete): one device per night, as in Priority mode.
+>   Active energy, exercise minutes and respiratory rate keep the Priority rules.
+>
+> **Compare view.** Trends ▸ **Compare** (top-right), or Profile ▸ Device ▸ *Compare devices*. Pick a metric
+> (HR, HRV, SpO2, Temp, Steps, Sleep) and a day (Today, then back up to 30 days with the arrows):
+> - Continuous metrics: RingConn (orange), Helio Strap (blue) and the **Combined** stream the app and Apple
+>   Health use (purple, dashed), per metric window, with a legend.
+> - Summary: coverage % of the windows either device recorded for RingConn, Helio Strap and Combined (100 %
+>   means no holes), how many holes each device filled for the other, and the mean offset (strap − ring)
+>   over the windows both recorded.
+> - Sleep: both devices' stage timelines stacked on one time axis (bedtime, wake, stages), marked with
+>   which night was kept and written to Apple Health.
+> - With only the ring (before the strap is paired) the ring's data is shown on its own, with a note that
+>   the strap's will appear once it's paired.
+>
+> **Code:** the rules are pure and unit-tested in
+> [`OpenCircuitKit/Sources/OpenCircuitKit/DualDevice.swift`](ios/OpenCircuitKit/Sources/OpenCircuitKit/DualDevice.swift)
+> (`DualDeviceTests`) and [`DualBlend.swift`](ios/OpenCircuitKit/Sources/OpenCircuitKit/DualBlend.swift) (`DualBlendTests`: weighted mix, gap-fill,
+> 0 %/100 % weights, coverage and mean offset); they plug into upstream's decision-28 ownership log (`DeviceOwnershipLog.dual`), so every
+> existing "who owns this time" rule sees them. App glue: `Wearable/DualDeviceMode.swift`,
+> `Wearable/DualCombineSettingsView.swift`, `Trends/DualCompareView.swift`, `Store/LocalStore+DualDevice.swift`, and small hooks marked `fork` elsewhere. No SwiftData schema change.
+>
+> **Limits:** written without the strap in hand, so the strap side of Dual mode is untested on hardware. With the
+> strap as primary, the ring's foreground Health pass runs from pull-to-refresh rather than its own screen.
+> Upstream's "one device at a time" text below describes the default (Dual mode off).
+>
+> ### Automatic sync and Export All Data (build 113)
+>
+> - **Auto-sync on open.** Launching or returning to the app syncs the ring (and, in Dual mode, both devices)
+>   automatically when the last sync is more than 5 minutes old; it never overlaps a running sync, live
+>   measurement or workout. App-open syncs are now held only in the middle of the night (when both the sleep
+>   window and the 21:00–07:00 clock floor say night), so evening and morning opens sync without tapping Sync.
+>   Cold launches are covered too (SwiftUI sends no `scenePhase` change for the first `.active`).
+> - **Background sync** is unchanged in design: BGAppRefresh/BGProcessing tasks
+>   (`com.bayoubrains.dualcircuit.bgrefresh` / `.bgprocessing`, re-submitted at launch, after every run and
+>   when the app goes to the background), the standing Bluetooth connection with state restoration, and the
+>   ring's hourly wake drain. Overnight drains stay deferred to wake to protect the ring's sleep hand-off.
+>   Background App Refresh must be on, and a force-quit app is not relaunched by iOS.
+> - **Status:** Profile ▸ *Sync & Export* shows the last sync, the last app-open auto-sync decision and the last
+>   background run.
+> - **Export All Data & Diagnostics** (Profile ▸ *Sync & Export*): one `.zip` through the Share Sheet with
+>   `summary.json` (version/build, device mode, blend weights, sync status, firmware, sample counts per metric
+>   per device including temperature, Apple Health status), `samples.csv` (every stored reading: ISO-8601 time,
+>   `ringconn`/`helio`, metric, value, unit, Health state, including the ring's app-only daytime skin
+>   temperature), `sleep.csv`, `health_export_full.csv` (the upstream rich export, 30 days) and
+>   `diagnostics_log.txt` (sync/background/BLE breadcrumbs and hourly temperature counts, redacted: no auth
+>   keys or tokens).
+> - **Skin temperature:** the ring sends it live (about every 30–60 s while connected); it is not in the
+>   ring's stored history. Night-window, on-finger readings go to Apple Health as Body Temperature; daytime
+>   readings stay in the app (Trends, and now the Compare view's ring line).
+>
+> **Attribution and license.** DualCircuit is a modified version of OpenCircuit, distributed under the same
+> [PolyForm Noncommercial License 1.0.0](LICENSE) — personal, noncommercial use only.
+> Required Notice: Copyright (c) 2026 Juan Perez (https://github.com/perezjuanj/OpenCircuit).
+> The credits, license and everything else below are upstream's and are kept as they are.
+
+---
 
 **Local-first wearables: RingConn + Amazfit Helio.** No-cloud health data for the
 **RingConn Gen 2/3 and Air** smart ring and the **Amazfit Helio Strap**: your iPhone reads the
@@ -13,10 +148,6 @@ chosen for, and only its readings for that time reach Apple Health and the daily
 belongs to the device you went to bed with. What the other device recorded in that time is never
 written to Apple Health: the ring's readings are kept in the app, and the strap's are left on the
 strap.
-
-<a href="https://www.buymeacoffee.com/standardsoftware" target="_blank"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=&slug=standardsoftware&button_colour=5F7FFF&font_colour=ffffff&font_family=Bree&outline_colour=000000&coffee_colour=FFDD00" alt="Buy me a coffee" height="40"></a>
-
-BTC: bc1q2kxmf8l3qa29gftj6fxluk2svu0uufvle9pn44
 
 > **OpenCircuit** is the user-facing name (home screen / store). The Xcode target,
 > the bundle id (`com.standardsoftwaresolutions.opencircuit`), and the `OpenCircuitKit` Swift package
@@ -268,14 +399,6 @@ python3 -m venv .venv-live
 permissions, before you start) and the Zepp sign-in sheet that gets the Helio Strap's key were
 designed by [Afsal (@afsalrahman92)](https://github.com/afsalrahman92), who delivered them as
 SwiftUI. The strap's setup screen opens the same sheet. Thank you, Afsal.
-
-## Support
-
-OpenCircuit is free and source-available. If it's useful to you, you can support development:
-
-<a href="https://www.buymeacoffee.com/standardsoftware" target="_blank"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=&slug=standardsoftware&button_colour=5F7FFF&font_colour=ffffff&font_family=Bree&outline_colour=000000&coffee_colour=FFDD00" alt="Buy me a coffee" height="40"></a>
-
-BTC: bc1q2kxmf8l3qa29gftj6fxluk2svu0uufvle9pn44
 
 ## License
 

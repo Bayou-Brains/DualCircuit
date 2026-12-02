@@ -7,9 +7,9 @@ import UIKit
 import UserNotifications
 
 /// Unified-logging channel for the BLE/sync path. Stream live from a connected device with:
-///   log stream --device --predicate 'subsystem == "com.standardsoftwaresolutions.opencircuit"'
+///   log stream --device --predicate 'subsystem == "com.bayoubrains.dualcircuit"'
 /// (Logger reaches the unified log; plain `print` on iOS does not.)
-let ringLog = Logger(subsystem: "com.standardsoftwaresolutions.opencircuit", category: "ring")
+let ringLog = Logger(subsystem: "com.bayoubrains.dualcircuit", category: "ring")
 
 // An active link to a connected ring: discovers the notify/write characteristics
 // by UUID, enables notifications, sends commands, and decodes responses through
@@ -3611,6 +3611,32 @@ final class RingSession: NSObject {
         syncHistory(request: manual ? .manual : .automatic)
     }
 
+    /// Fork (DualCircuit, build 113): the app-open / launch auto-sync. It used to go through the
+    /// `.automatic` gate, whose clock floor holds every drain 21:00–07:00 and 07:00–11:00 until a morning
+    /// walk, so opening the app then silently synced nothing (the "I have to tap Sync" report). Now it
+    /// is held only when the sleep window AND the clock floor both say night (`AutoSyncPolicy`).
+    /// Returns whether a drain started (`.start`), or why not.
+    @discardableResult
+    func syncHistoryOnAppOpen() -> AutoSyncPolicy.Verdict {
+        guard ready else { return .noDevice }
+        guard syncTask == nil, !monitoring, !livePreparing, !workoutHolding else { return .busy }
+        guard AutoSyncPolicy.appOpenMayDrain(inSleepWindow: isInSleepWindow, clockQuiet: drainClockQuiet) else {
+            ringLog.notice("sync: app-open SKIP (mid-night — drain deferred to wake)")
+            return .heldOvernight
+        }
+        historySyncTrigger = "app-open"
+        stopLiveMonitoring(scheduleStatusRefresh: false)   // live polling would fight the drain
+        syncTask = Task { [weak self] in
+            await self?.performHistoryDrain()
+        }
+        return .start
+    }
+
+    /// Whether an app-open sync would be held right now (for the status line), without starting one.
+    var appOpenSyncHeldOvernight: Bool {
+        !AutoSyncPolicy.appOpenMayDrain(inSleepWindow: isInSleepWindow, clockQuiet: drainClockQuiet)
+    }
+
     /// Sleep Focus turned off (`RingScanner.captureForBackground(forceHistoryDrain:)`). It used to
     /// drain as `manual`, bypassing the gate outright — but Focus can end on its own schedule while
     /// the wearer still sleeps, and that drain walked the pointer past the rest of the night (#280).
@@ -4702,8 +4728,10 @@ final class RingSession: NSObject {
                 syncStatus = String(localized: "Partial sync — the rest will be fetched next time")
             } else if wireRecords > 0 {
                 syncStatus = String(localized: "Synced")
+                DualDeviceMode.recordSync(.ringConn)   // fork: Dual-Device Mode bookkeeping
             } else {
                 syncStatus = String(localized: "Up to date")
+                DualDeviceMode.recordSync(.ringConn)
             }
         }
         syncing = false

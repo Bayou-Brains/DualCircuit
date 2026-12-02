@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // scanner is never constructed (decision 1); the strap's own central is re-created instead,
         // with its own restore identifier, so iOS can hand back its state; a restored or reconnected
         // strap syncs on connect, and the BGTask / Sleep Focus wakes drive it too (#215 phase 4).
-        let helioActive = ActiveDeviceChoiceStore.persisted() == .helioStrap
+        let helioActive = DualDeviceMode.drivesStrap()   // fork: the primary device, or Dual-Device Mode
         // Decision 33 (#233): a strap catch-up (woke-up event, reconnect, restoration, Health delivery)
         // runs the same alert passes as the strap's BGTask run. A static hook: setting it constructs
         // nothing, so a ring user's launch is unchanged.
@@ -96,7 +96,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 HelioConnection.shared.reconnectKnown()
             }
         }
-        if !helioActive, RingScanner.hasSavedRingToRestore {
+        if DualDeviceMode.drivesRing(), RingScanner.hasSavedRingToRestore {
             MainActor.assumeIsolated {
                 // Wire the process-wide store into the shared scanner BEFORE arming reconnect, so a
                 // CoreBluetooth state-restoration relaunch (iOS waking us because the ring came back
@@ -185,7 +185,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         scheduler.schedule()
         scheduler.scheduleProcessing()
         // Review-225e SF-3: a strap night's margin refresh survives this `schedule()` (no-op for the ring).
-        StrapNightRefresh.resubmit(scheduler, strapChosen: ActiveDeviceChoiceStore.persisted() == .helioStrap)
+        StrapNightRefresh.resubmit(scheduler, strapChosen: DualDeviceMode.drivesStrap())
         ObservabilityStore().recordScheduled()
     }
 
@@ -210,6 +210,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // #215 phase 4, decision 1: the chosen device's drain only, decided from UserDefaults before
         // either driver is touched. The strap's branch never constructs the ring's scanner; the ring's
         // (the rest of this function) never touches the strap's connection.
+        if DualDeviceMode.isEnabled() {
+            handleDual(task, kind: kind, timeout: timeout)   // fork: Dual-Device Mode
+            return
+        }
         if BackgroundDrain(ActiveDeviceChoiceStore.persisted()) == .strap {
             handleStrap(task, kind: kind, timeout: timeout)
             return
@@ -361,6 +365,67 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 try? await Task.sleep(for: .seconds(Self.strapExpiryGrace))
                 guard completion.complete(success: false) else { return }
                 observability.recordSyncOutcome(kind: kind, success: false, detail: "helio strap: iOS ended the task early")
+                scheduler.schedule()
+                scheduler.scheduleProcessing()
+                StrapNightRefresh.resubmit(scheduler, strapChosen: true)
+            }
+        }
+    }
+
+    /// Fork, Dual-Device Mode: one BGTask drains BOTH devices, the one synced least recently first, the
+    /// second only while the budget still allows (`DualSyncPlan`). An absent or charging device's drain
+    /// ends on its own bounded timeout, so it never blocks the other.
+    private static func handleDual(_ task: BGTask, kind: TaskRecord.Kind, timeout: TimeInterval) {
+        let scheduler = BackgroundRefreshScheduler()
+        let observability = ObservabilityStore()
+        let completion = BackgroundTaskCompletion(task)
+        StrapNightRefresh.resubmit(scheduler, strapChosen: true)
+        let started = Date()
+        let operation = Task { @MainActor in
+            var anySynced = false
+            let plan = DualSyncPlan.background(configured: DualDeviceMode.configured(),
+                                               lastSync: DualDeviceMode.lastSync())
+            for (index, family) in plan.enumerated() {
+                let elapsed = Date().timeIntervalSince(started)
+                if index > 0, !DualSyncPlan.shouldAttemptNext(elapsed: elapsed, budget: timeout) { break }
+                if Task.isCancelled { break }
+                let remaining = timeout - elapsed
+                do {
+                    switch family {
+                    case .ringConn:
+                        let container = try OpenCircuitApp.sharedOrFallbackContainer()
+                        let service = RingBackgroundSyncService(store: LocalStore(container: container),
+                                                                health: HealthKitWriter())
+                        let synced = try await service.syncVitals(timeout: remaining, allowLivePoll: false)
+                        anySynced = anySynced || synced
+                        observability.recordSyncOutcome(kind: kind, success: synced,
+                                                        detail: synced ? "dual: ring captured/flushed data" : "dual: ring no data this run")
+                    case .zeppOS:
+                        let store = try OpenCircuitApp.backgroundStore()
+                        let run = await HelioBackgroundSyncService.live(store: store).run(kind: kind, timeout: remaining)
+                        anySynced = anySynced || run.success
+                        if run.flushMS != nil { StrapNightRefresh.record(run.refreshAt, scheduler: scheduler) }
+                    }
+                } catch {
+                    observability.recordSyncOutcome(kind: kind, success: false,
+                                                    detail: "dual: \(family.rawValue) error: \(error.localizedDescription)")
+                }
+            }
+            guard !Task.isCancelled else { return }
+            await Self.evaluateAlerts()
+            if anySynced, let store = try? OpenCircuitApp.backgroundStore() { await Self.evaluateBodyAlerts(store: store) }
+            scheduler.schedule()
+            scheduler.scheduleProcessing()
+            StrapNightRefresh.resubmit(scheduler, strapChosen: true)
+            completion.complete(success: anySynced)
+        }
+
+        task.expirationHandler = {
+            operation.cancel()
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(max(Self.ringExpiryGrace, Self.strapExpiryGrace)))
+                guard completion.complete(success: false) else { return }
+                observability.recordSyncOutcome(kind: kind, success: false, detail: "dual: iOS ended the task early")
                 scheduler.schedule()
                 scheduler.scheduleProcessing()
                 StrapNightRefresh.resubmit(scheduler, strapChosen: true)

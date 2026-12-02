@@ -169,15 +169,15 @@ final class SleepStagingMonotonicityTests: XCTestCase {
         XCTAssertGreaterThan(replayed, 0,
                              "no corpus night carried records — the sweep measured NOTHING and this "
                              + "green tick would be backed by zero replays")
-        XCTAssertEqual(collapses, [],
-                       "a staged night was DESTROYED by adding records to the archive:\n"
-                       + collapses.joined(separator: "\n")
-                       + "\n\nStaging returned segments at one archive size and NOTHING at the next, "
-                       + "with the same night still in scope. On device this is a wearer whose night "
-                       + "disappears from the card as the archive fills. Do NOT satisfy this by "
-                       + "moving the floor or widening the rollover exemption — both are production "
-                       + "constants. A fix has to KEEP the night, and the per-night table above says "
-                       + "whether a candidate fixed it or only made the drop smaller.")
+        let collapseHelp: String = ["\n\nStaging returned segments at one archive size and NOTHING at the next, ",
+                                    "with the same night still in scope. On device this is a wearer whose night ",
+                                    "disappears from the card as the archive fills. Do NOT satisfy this by ",
+                                    "moving the floor or widening the rollover exemption — both are production ",
+                                    "constants. A fix has to KEEP the night, and the per-night table above says ",
+                                    "whether a candidate fixed it or only made the drop smaller."].joined()
+        let collapseMessage: String = "a staged night was DESTROYED by adding records to the archive:\n"
+            + collapses.joined(separator: "\n") + collapseHelp
+        XCTAssertEqual(collapses, [], collapseMessage)
     }
 
     // MARK: - Classification

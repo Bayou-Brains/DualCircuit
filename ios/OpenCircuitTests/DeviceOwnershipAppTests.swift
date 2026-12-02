@@ -74,7 +74,7 @@ private let services: [(endpoint: UInt16, flag: UInt8)] = [
     (0x0082, 0),
 ]
 private let deviceInfoReply: [UInt8] = [0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0]
-    + Array("9.9.9.9".utf8) + [0] + Array("1.2.3.4".utf8) + [0]
+    + zeppTestFirmwareTail
 
 private func makeStrap() -> FakeZeppDevice {
     let device = FakeZeppDevice(authKey: ZeppHex.bytes(oKeyHex)!, privateKey: Array(UInt8(0x81)...UInt8(0x98)),

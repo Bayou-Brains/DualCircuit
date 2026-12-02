@@ -1324,6 +1324,15 @@ struct LocalStore {
                                          to end: Date, log: DeviceOwnershipLog) throws -> [QuantitySample] {
         let rows = try context.fetch(samplesDescriptor(kind: kind, from: start, to: end))
         guard !log.isEmpty else { return rows.compactMap(\.sample) }
+        if log.dual != nil {   // fork, Dual-Device Mode: one device per window (priority or weighted average)
+            let pairs: [(SyncDeviceID, QuantitySample)] = rows.compactMap { row in
+                row.sample.map { (SyncDeviceID(rawValue: row.deviceID), $0) }
+            }
+            return log.combineOwned(pairs, metric: DualMetric(kind), timeline: { $0.0 }, start: { $0.1.start },
+                                    value: { $0.1.value },
+                                    rebuild: { ($0.0, QuantitySample(kind: $0.1.kind, start: $0.1.start, end: $0.1.end, value: $1)) })
+                .map(\.1)
+        }
         return rows.filter { log.owns(SyncDeviceID(rawValue: $0.deviceID), at: $0.start) }.compactMap(\.sample)
     }
 
@@ -1462,6 +1471,10 @@ struct LocalStore {
         let log = Self.ownershipLog()
         if !(log.isEmpty && device == .ringConn) {
             out = out.filter { log.owns(device, at: $0.start) }
+        }
+        // Fork, Dual-Device Mode: never both devices for one window in Apple Health (no-op otherwise).
+        out = dualWritableHealthRows(out, device: device, log: log) { timeline, kind in
+            (try? loadHealthCursor(device: timeline))?.last(kind)
         }
         // #227 (review-238 SF1) and #241 (decision 46): a workout's own readings are already in Health
         // inside its HKWorkout, so they stay out of this flush — and the watermark does NOT move past
@@ -1655,6 +1668,11 @@ struct LocalStore {
     }
 
     /// `device`'s Health watermark, read from its `hk:`-prefixed cursor rows (keyed by bare kind).
+    /// Fork (build 113): `device`'s Apple Health watermark for `kind` (the Export All Data bundle).
+    func healthWrittenThrough(device: SyncDeviceID, kind: MetricKind) -> Date? {
+        (try? loadHealthCursor(device: device))?.last(kind)
+    }
+
     private func loadHealthCursor(device: SyncDeviceID = .ringConn) throws -> SyncCursor {
         let rows = try context.fetch(FetchDescriptor<StoredCursor>())
         var map: [String: Date] = [:]
@@ -1956,6 +1974,11 @@ struct LocalStore {
         // migration DEFERS the write rather than filing it under a scheme the rest of the table has
         // not adopted; the epochs survive in the archive and the next drain re-stages them.
         guard ensureNightKeyMigrated() else { throw StoreError.nightKeyMigrationPending }
+        // Fork, Dual-Device Mode: keep each device's staging of the night for the Compare view, the one
+        // kept and the one not (no-op otherwise).
+        if let dual = Self.ownershipLog().dual, dual.covers(inBedStart), !extras.hypnogram.isEmpty {
+            DualDeviceMode.recordNightCandidate(DeviceOwnershipLog.Family(timeline: device), segments: extras.hypnogram)
+        }
         // Decision 28a (#215, review-224b S-C): the device you went to bed with keeps the night, and a
         // stored night is never replaced or merged by the other device's (`nightKeeping`). Another
         // device's staging of it is not stored. No-op for a ring-only install (empty log).
@@ -3721,11 +3744,12 @@ struct LocalStore {
         // owned the nap's start (`HealthKitWriter.nightDevice`): the Helio Strap for a strap nap.
         let log = Self.ownershipLog()
         guard !log.isEmpty else { return naps }
-        return naps.filter { nap in
+        let owned = naps.filter { nap in
             nap.isManuallyAdded || nap.isManuallyEdited
                 || log.owns(.ringConn, at: DeviceOwnershipLog.midpoint(nap.effectiveStart, nap.effectiveEnd))
                 || log.ownsWholly(.zeppOS, from: nap.effectiveStart, to: nap.effectiveEnd)
         }
+        return dualDedupedNaps(owned, log: log)   // fork, Dual-Device Mode (no-op otherwise)
     }
 
     /// Mark a nap written to Apple Health so it isn't written again, RECORDING THE SPAN so a later
@@ -3784,6 +3808,13 @@ struct LocalStore {
         // totals and Apple Health. No-op for a ring-only install.
         let ownership = Self.ownershipLog()
         guard ownership.owns(.ringConn, at: day) else { return }
+        // Fork, Dual-Device Mode: one device per 15-min step bucket, never both (no-op otherwise);
+        // with Weighted Average the bucket's rows are rebalanced to the mix of both devices' totals.
+        guard dualRingMayStoreSteps(end: day, delta: delta, log: ownership) else {
+            dualRebalanceSteps(ending: [day], log: ownership)
+            try context.save()
+            return
+        }
         let dayStart = Calendar.current.startOfDay(for: day)
         let descriptor = FetchDescriptor<StoredDaily>(predicate: #Predicate { $0.day == dayStart })
         if let existing = try? context.fetch(descriptor).first {
@@ -3799,6 +3830,10 @@ struct LocalStore {
         let start = max(windowStart ?? dayStart, ownership.ownershipStart(at: day))
         context.insert(StoredStepSample(start: start, end: day, delta: delta))
         try context.save()
+        if ownership.dual?.blend != nil {   // fork: Weighted Average
+            dualRebalanceSteps(ending: [day], log: ownership)
+            try context.save()
+        }
     }
 
     /// Today's accumulated step total (0 if none yet).
@@ -3816,7 +3851,8 @@ struct LocalStore {
         let descriptor = FetchDescriptor<StoredStepSample>(
             predicate: #Predicate { $0.healthWritten == false },
             sortBy: [SortDescriptor(\.start, order: .forward)])
-        return try context.fetch(descriptor)
+        // Fork, Dual-Device Mode: hold rows the other device may still claim (no-op otherwise).
+        return dualSettledStepRows(try context.fetch(descriptor), log: Self.ownershipLog())
     }
 
     /// Mark step snapshots written to Apple Health so they aren't re-sent. Mutates the live

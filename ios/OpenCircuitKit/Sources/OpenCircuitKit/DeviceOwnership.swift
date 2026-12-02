@@ -39,12 +39,18 @@ public struct DeviceOwnershipLog: Codable, Equatable, Sendable {
     /// Oldest first; `since` never decreases.
     public private(set) var entries: [Entry]
 
+    /// Dual-Device Mode (fork, `DualDevice.swift`): composed in by the app, never persisted with the
+    /// log. nil — the upstream one-device-at-a-time rules, unchanged.
+    public var dual: DualDeviceConfig? = nil
+
+    private enum CodingKeys: String, CodingKey { case entries }
+
     public init(entries: [Entry] = []) {
         self.entries = []
         for entry in entries { record(entry.family, since: entry.since) }
     }
 
-    public var isEmpty: Bool { entries.isEmpty }
+    public var isEmpty: Bool { entries.isEmpty && dual == nil }
 
     /// Record a switch to `family` from `since`. No-op (returns false) when `family` already owns the
     /// present: the ring before any entry, or the last entry's family. Monotonic: a `since` earlier
@@ -67,7 +73,8 @@ public struct DeviceOwnershipLog: Codable, Equatable, Sendable {
 
     /// Whether `timeline`'s device owns `t`.
     public func owns(_ timeline: SyncDeviceID, at t: Date) -> Bool {
-        owner(at: t) == Family(timeline: timeline)
+        if isShared(at: t) { return true }   // Dual-Device time: both devices keep what they record
+        return owner(at: t) == Family(timeline: timeline)
     }
 
     /// The start of the ownership stretch that contains `t`: the latest entry's `since` at or before
@@ -85,13 +92,17 @@ public struct DeviceOwnershipLog: Codable, Equatable, Sendable {
     /// would still disagree between two different windows, so the store also never lets one device's
     /// night replace the other's (`LocalStore.nightKeeping`).
     public func owner(ofNightFrom inBedStart: Date, to inBedEnd: Date) -> Family {
-        owner(at: inBedStart)
+        if let dual, dual.covers(inBedStart) {
+            return DualSleepRule.owner(ofNightFrom: inBedStart, to: inBedEnd, strapNights: dual.strapNights)
+        }
+        return owner(at: inBedStart)
     }
 
     /// Whether `family` owns all of `[start, end)`: it owns `start` and no switch falls inside. A strap
     /// nap counts only then (#231): a nap is short, so unlike a night (28a) it isn't kept across a
     /// switch. An empty window is owned by no one. With an empty log the ring owns every window.
     public func ownsWholly(_ family: Family, from start: Date, to end: Date) -> Bool {
+        if let dual, dual.covers(start) { return end > start }
         guard end > start, owner(at: start) == family else { return false }
         return !entries.contains { $0.since > start && $0.since < end }
     }
@@ -103,6 +114,10 @@ public struct DeviceOwnershipLog: Codable, Equatable, Sendable {
     /// The start of `family`'s CURRENT ownership, or nil when it doesn't own the present. The ring
     /// with an empty log has owned all time: `.distantPast`.
     public func currentStart(of family: Family) -> Date? {
+        if let dual {
+            let own = currentFamily == family ? (entries.last?.since ?? .distantPast) : dual.since
+            return min(own, dual.since)
+        }
         guard currentFamily == family else { return nil }
         return entries.last?.since ?? .distantPast
     }
@@ -127,7 +142,8 @@ public struct DeviceOwnershipLog: Codable, Equatable, Sendable {
     /// during `family`'s own time (a device's catch-up of the other's time is neither's baseline).
     /// Always true for the ring on an empty log.
     public func isOwn(recordedBy timeline: SyncDeviceID, at start: Date, by family: Family) -> Bool {
-        Family(timeline: timeline) == family && owner(at: start) == family
+        if isShared(at: start) { return Family(timeline: timeline) == family }
+        return Family(timeline: timeline) == family && owner(at: start) == family
     }
 
     /// Every half-open `[start, end)` interval `family` owns, oldest first. The last is open-ended

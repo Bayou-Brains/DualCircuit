@@ -28,7 +28,7 @@ private func wsStrap(withHistory: Bool = false) -> FakeZeppDevice {
                                 writeLength: 244)
     device.services = wsServices
     // A device-info reply (§5.3), so setup doesn't wait out the step timeout: made-up versions.
-    device.deviceInfoReply = [0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0] + Array("9.9.9.9".utf8) + [0] + Array("1.2.3.4".utf8) + [0]
+    device.deviceInfoReply = ([0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0] as [UInt8]) + zeppTestFirmwareTail
     device.dataPacketLength = 200
     if withHistory {
         let start = wsMidnight - 3600

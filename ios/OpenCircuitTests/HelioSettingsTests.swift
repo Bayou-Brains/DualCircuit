@@ -131,7 +131,7 @@ final class HelioSettingsTests: XCTestCase {
         let device = FakeZeppDevice(authKey: ZeppHex.bytes(keyHex)!, privateKey: Array(UInt8(0x81)...UInt8(0x98)),
                                     random: Array(UInt8(0xf0)...UInt8(0xff)), writeLength: 244)
         device.services = services
-        device.deviceInfoReply = [0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0] + Array("9.9.9.9".utf8) + [0] + Array("1.2.3.4".utf8) + [0]
+        device.deviceInfoReply = ([0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0] as [UInt8]) + zeppTestFirmwareTail
         device.configCapabilitiesReply = [0x02, 0x03, 0x05, 0x00, 0x0b, 0x08, 0x09, 0x0a]
         device.configReadHandler = { [strap = self.strap] in strap.answer($0) }
         return device

@@ -135,7 +135,7 @@ final class SleepConfidenceCopyTests: XCTestCase {
                          before: start.addingTimeInterval(-60),
                          after: end.addingTimeInterval(4 * 3600),
                          start: start, end: end)
-        XCTAssertEqual(list.map(\.reason), [.noRecordingAfterWake(from: end, silentFor: 4 * 3600)])
+        XCTAssertEqual(list.map(\.reason), [.noRecordingAfterWake(from: end, silentFor: TimeInterval(4 * 3600))])
         XCTAssertFalse(list.contains { $0.text.contains("read a little high") })
     }
 

@@ -121,12 +121,14 @@ final class SkinTempBaselineTests: XCTestCase {
         let start = Date(timeIntervalSince1970: 1_700_000_000)
         let w = DateInterval(start: start, duration: 12 * 3600 + 19 * 60 + 3)
         // 24 samples across 28 min, starting 2 h 19 m in (one hour bucket).
-        let warm = stride(from: 0.0, to: 24 * 73.0, by: 73).map {
-            TemperatureSample(time: start.addingTimeInterval(2 * 3600 + 19 * 60 + $0), celsius: 34.2)
+        let warmBase: TimeInterval = 2 * 3600 + 19 * 60
+        let warm: [TemperatureSample] = stride(from: 0.0, to: 24 * 73.0, by: 73).map { (o: Double) -> TemperatureSample in
+            TemperatureSample(time: start.addingTimeInterval(warmBase + o), celsius: 34.2)
         }
         // 7 samples across 8 min, starting 12 h 09 m in (one much later bucket).
-        let ambient = stride(from: 0.0, to: 7 * 70.0, by: 70).map {
-            TemperatureSample(time: start.addingTimeInterval(12 * 3600 + 9 * 60 + $0), celsius: 28.1)
+        let ambientBase: TimeInterval = 12 * 3600 + 9 * 60
+        let ambient: [TemperatureSample] = stride(from: 0.0, to: 7 * 70.0, by: 70).map { (o: Double) -> TemperatureSample in
+            TemperatureSample(time: start.addingTimeInterval(ambientBase + o), celsius: 28.1)
         }
         let samples = warm + ambient
         XCTAssertEqual(samples.count, 31)
@@ -287,11 +289,13 @@ final class SkinTempBaselineTests: XCTestCase {
     func testTheClusteredGen3NightIsRejectedNotMerelyUncomputed() {
         let start = Date(timeIntervalSince1970: 1_700_000_000)
         let w = DateInterval(start: start, duration: 12 * 3600 + 19 * 60 + 3)
-        let warm = stride(from: 0.0, to: 24 * 73.0, by: 73).map {
-            TemperatureSample(time: start.addingTimeInterval(2 * 3600 + 19 * 60 + $0), celsius: 34.2)
+        let warmBase: TimeInterval = 2 * 3600 + 19 * 60
+        let warm: [TemperatureSample] = stride(from: 0.0, to: 24 * 73.0, by: 73).map { (o: Double) -> TemperatureSample in
+            TemperatureSample(time: start.addingTimeInterval(warmBase + o), celsius: 34.2)
         }
-        let ambient = stride(from: 0.0, to: 7 * 70.0, by: 70).map {
-            TemperatureSample(time: start.addingTimeInterval(12 * 3600 + 9 * 60 + $0), celsius: 28.1)
+        let ambientBase: TimeInterval = 12 * 3600 + 9 * 60
+        let ambient: [TemperatureSample] = stride(from: 0.0, to: 7 * 70.0, by: 70).map { (o: Double) -> TemperatureSample in
+            TemperatureSample(time: start.addingTimeInterval(ambientBase + o), celsius: 28.1)
         }
         guard case let .rejectedCoverage(cov) =
                 SkinTempBaseline.nightlyVerdict(samples: warm + ambient, in: w) else {

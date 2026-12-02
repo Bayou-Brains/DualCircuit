@@ -1,4 +1,5 @@
 import Foundation
+import OpenCircuitKit
 
 /// The foreground auto-sync throttle, one constant for both devices: the ring's
 /// `ContentView.maybeAutoSyncOnReady` and the strap's activation sync (`HelioActivationSync`,
@@ -12,5 +13,5 @@ enum ForegroundAutoSync {
     /// bumps (epochs>0 yet the night not fully drained); a longer window would suppress the foreground
     /// continuation drain of the night's tail for that whole window. 300 s bounds that delay, and the
     /// hourly wake-drain backstops the tail regardless — review MEDIUM.)
-    static let interval: TimeInterval = 300
+    static let interval: TimeInterval = AutoSyncPolicy.cooldown   // 300 s
 }

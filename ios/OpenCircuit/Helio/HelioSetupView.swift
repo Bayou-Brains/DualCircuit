@@ -7,9 +7,31 @@ import ZeppKit
 struct DeviceChoiceView: View {
     @State private var choice = ActiveDeviceChoiceStore.shared
     @State private var confirmRing = false
+    /// Fork: Dual-Device Mode (RingConn + Helio Strap together).
+    @State private var dualMode = DualDeviceMode.isEnabled()
 
     var body: some View {
         List {
+            Section {
+                Toggle("Both (RingConn + Helio Strap)", isOn: $dualMode)
+                    .onChange(of: dualMode) { _, on in
+                        DualDeviceMode.setEnabled(on)
+                        if on {
+                            _ = RingScanner.shared.reconnectKnownPeripheral()
+                            if HelioConnection.hasSavedStrap { _ = HelioConnection.shared.reconnectKnown() }
+                        } else {
+                            // Back to one device at a time: stop the one not in use, as a switch does.
+                            if choice.isRing { HelioConnection.shared.disconnect() } else { RingScanner.shared.disconnect() }
+                        }
+                    }
+            } header: {
+                Text("Both devices")
+            } footer: {
+                Text(DeviceCopy.dualMode)
+            }
+            if dualMode {
+                DualCombineSection()   // fork: Priority / Weighted Average, weights, Compare
+            }
             Section {
                 row(.ringConn, detail: ActiveDeviceChoice.ringConn.cardDetail) {
                     if !choice.isRing { confirmRing = true }
@@ -19,8 +41,10 @@ struct DeviceChoiceView: View {
                 } label: {
                     rowLabel(.helioStrap, detail: ActiveDeviceChoice.helioStrap.cardDetail)
                 }
+            } header: {
+                Text(dualMode ? "Primary device (its screens are shown)" : "Device")
             } footer: {
-                Text(DeviceCopy.oneAtATime)
+                Text(dualMode ? DeviceCopy.dualPrimary : DeviceCopy.oneAtATime)
             }
         }
         .navigationTitle("Device")
@@ -97,9 +121,14 @@ struct HelioSetupView: View {
                     LabeledContent("Key", value: keyRejected ? String(localized: "Saved, rejected by the strap") : String(localized: "Saved"))
                     // Coming back from the ring: the saved key is used as is, never shown or re-pasted.
                     if !choice.isHelio && !keyRejected {
-                        Button("Use the Helio Strap") {
-                            DeviceSwitcher.activate(.helioStrap)
-                            connection.connect()
+                        if DualDeviceMode.isEnabled() {
+                            // Fork, Dual-Device Mode: connect the strap alongside the ring.
+                            Button("Connect the Helio Strap") { connection.connect() }
+                        } else {
+                            Button("Use the Helio Strap") {
+                                DeviceSwitcher.activate(.helioStrap)
+                                connection.connect()
+                            }
                         }
                     }
                     Button("Replace Key") { editingKey = true; keyText = "" }
@@ -116,7 +145,7 @@ struct HelioSetupView: View {
                 Text(Self.keyStorageNote)
             }
 
-            if choice.isHelio {
+            if choice.isHelio || DualDeviceMode.isEnabled() {
                 Section("Status") {
                     HelioStatusRow(status: status)
                     if status.kind == .keyRejected || status.kind == .keyNeeded {
@@ -158,7 +187,7 @@ struct HelioSetupView: View {
             Button("Forget Key", role: .destructive) {
                 HelioKeyStore.shared.forget()
                 refreshKeyState()
-                if choice.isHelio { connection.reconnectNow() }
+                if choice.isHelio || DualDeviceMode.isEnabled() { connection.reconnectNow() }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -210,7 +239,7 @@ struct HelioSetupView: View {
             }
             .controlSize(.small)
             Text(keyHint).font(.caption).foregroundStyle(normalized == nil ? Color.secondary : Theme.accent)
-            Button(choice.isHelio ? String(localized: "Save pasted key and reconnect") : String(localized: "Save pasted key and use the Helio Strap")) {
+            Button(choice.isHelio || DualDeviceMode.isEnabled() ? String(localized: "Save pasted key and connect") : String(localized: "Save pasted key and use the Helio Strap")) {
                 saveAndConnect()
             }
             .font(.footnote)
@@ -261,6 +290,8 @@ struct HelioSetupView: View {
         }
         if ActiveDeviceChoiceStore.shared.isHelio {
             HelioConnection.shared.reconnectNow()
+        } else if DualDeviceMode.isEnabled() {
+            HelioConnection.shared.connect()   // fork: Dual-Device Mode keeps the ring as it is
         } else {
             DeviceSwitcher.activate(.helioStrap)
             HelioConnection.shared.connect()

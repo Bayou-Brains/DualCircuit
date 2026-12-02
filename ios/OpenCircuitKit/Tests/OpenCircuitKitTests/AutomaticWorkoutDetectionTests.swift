@@ -25,8 +25,10 @@ final class AutomaticWorkoutDetectionTests: XCTestCase {
     }
 
     func testReconstructsTenMinuteRetroactivePeriod() {
-        let samples = (0 ..< 60).map {
-            sample(cursor: UInt32(1_000 + ($0 + 1) * 10), bpm: 90 + $0 % 5, steps: 17)
+        let samples = (0 ..< 60).map { (i: Int) in
+            let cursor = UInt32(1_000 + (i + 1) * 10)
+            let bpm: Int = 90 + i % 5
+            return sample(cursor: cursor, bpm: bpm, steps: 17)
         }
         let candidates = AutomaticWorkoutDetector.detect(samples: samples)
 

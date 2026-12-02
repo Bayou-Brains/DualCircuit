@@ -146,7 +146,13 @@ final class ActiveDeviceChoiceStore {
     }
 
     /// The ownership log, read through the choice store so the reconciliation above has run first.
-    var ownershipLog: DeviceOwnershipLog { ownership.log }
+    /// Dual-Device Mode (fork) composes its config in here, so every decision-28 reader sees it; nil
+    /// (the log exactly as persisted) while Dual mode is off.
+    var ownershipLog: DeviceOwnershipLog {
+        var log = ownership.log
+        log.dual = DualDeviceMode.config(defaults: defaults)
+        return log
+    }
 
     var isRing: Bool { current == .ringConn }
     var isHelio: Bool { current == .helioStrap }
@@ -222,6 +228,13 @@ enum DeviceSwitcher {
     static func activate(_ choice: ActiveDeviceChoice, store: ActiveDeviceChoiceStore? = nil) {
         let store = store ?? .shared
         guard choice != store.current else { return }
+        // Dual-Device Mode (fork): both devices stay driven; only the primary (whose screens show) changes.
+        if DualDeviceMode.isEnabled() {
+            store.set(choice)
+            _ = RingScanner.shared.reconnectKnownPeripheral()
+            _ = HelioConnection.shared.reconnectKnown()
+            return
+        }
         switch choice {
         case .helioStrap:
             // Constructs the scanner if this launch never touched it; that creates no central

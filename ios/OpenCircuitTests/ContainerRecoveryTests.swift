@@ -20,7 +20,7 @@ import XCTest
 /// MANUAL CHECK (device repro from the issue): with a populated store, background the app, then
 /// trigger the BGTask via the debugger —
 ///   e -l objc -- (void)[[BGTaskScheduler sharedScheduler]
-///     _simulateLaunchForTaskWithIdentifier:@"com.standardsoftwaresolutions.opencircuit.bgrefresh"]
+///     _simulateLaunchForTaskWithIdentifier:@"com.bayoubrains.dualcircuit.bgrefresh"]
 /// — and confirm the `.store`/`-shm`/`-wal` files in Library/Application Support survive and
 /// `localHistoryWasReset` stays unset even if the drain fails. Also cold-launch post-reboot (before
 /// first unlock) via a scheduled BGProcessing task and confirm the same.

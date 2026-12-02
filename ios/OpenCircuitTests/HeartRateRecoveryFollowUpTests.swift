@@ -190,7 +190,7 @@ final class HeartRateRecoveryFollowUpRecorderTests: XCTestCase {
                                     random: Array(UInt8(0xf0)...UInt8(0xff)), writeLength: 244)
         device.services = [(0x0000, 0), (0x000A, 1), (0x000F, 0), (0x001A, 1), (0x001D, 0), (0x0029, 0),
                            (0x0043, 0), (0x0047, 0), (0x004B, 0), (0x0082, 0)]
-        device.deviceInfoReply = [0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0] + Array("9.9.9.9".utf8) + [0] + Array("1.2.3.4".utf8) + [0]
+        device.deviceInfoReply = ([0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0] as [UInt8]) + zeppTestFirmwareTail
         let transport = StrapTransport(device: device)
         let keys = Keys()
         let session = HelioSession(transport: transport, identityID: "5B1E4C2A-0000-4000-8000-0000000000B7",

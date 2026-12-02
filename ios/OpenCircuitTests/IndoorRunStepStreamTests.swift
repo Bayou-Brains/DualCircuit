@@ -90,7 +90,7 @@ final class IndoorRunStepStreamTests: XCTestCase {
         let device = FakeZeppDevice(authKey: ZeppHex.bytes(keyHex)!, privateKey: Array(UInt8(0x81)...UInt8(0x98)),
                                     random: Array(UInt8(0xf0)...UInt8(0xff)), writeLength: 244)
         device.services = steps ? servicesWithSteps : servicesWithoutSteps
-        device.deviceInfoReply = [0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0] + Array("9.9.9.9".utf8) + [0] + Array("1.2.3.4".utf8) + [0]
+        device.deviceInfoReply = ([0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0] as [UInt8]) + zeppTestFirmwareTail
         return device
     }
 

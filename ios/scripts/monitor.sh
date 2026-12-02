@@ -22,7 +22,7 @@
 
 set -euo pipefail
 
-BUNDLE_ID="com.standardsoftwaresolutions.opencircuit"
+BUNDLE_ID="com.bayoubrains.dualcircuit"
 SAVE=false
 RECORD=false
 RECORD_DURATION="8h"

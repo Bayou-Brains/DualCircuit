@@ -305,7 +305,7 @@ extension HelioWakeCoordinator.Environment {
     @MainActor static var live: Self {
         let connection = HelioConnection.shared
         return Self(
-            strapChosen: { ActiveDeviceChoiceStore.persisted() == .helioStrap },
+            strapChosen: { DualDeviceMode.drivesStrap() },
             appIsActive: { UIApplication.shared.applicationState == .active },
             runActive: { connection.activeBackgroundRuns > 0 },
             state: HelioWakeState(),

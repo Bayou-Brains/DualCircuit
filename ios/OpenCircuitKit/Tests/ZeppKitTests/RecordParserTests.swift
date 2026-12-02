@@ -92,7 +92,12 @@ final class RecordParserTests: XCTestCase {
     }
 
     func testSleepSpO2() throws {
-        let record = le32(1_790_600_000) + [96, 30] + [UInt8](1...6) + [UInt8](7...12) + [UInt8](13...20) + [UInt8](21...24)
+        var record: [UInt8] = le32(1_790_600_000)
+        record += [96, 30] as [UInt8]
+        record += [UInt8](1...6)
+        record += [UInt8](7...12)
+        record += [UInt8](13...20)
+        record += [UInt8](21...24)
         let parsed = try parse(.sleepSpO2, [0x02] + record)
         guard case .sleepSpO2(let r) = parsed.records else { return XCTFail() }
         XCTAssertEqual(r.first?.percent, 96)

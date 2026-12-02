@@ -42,7 +42,7 @@ final class HelioHealthWake {
 
     static let shared = HelioHealthWake(
         control: HealthKitStepDelivery(), defaults: .standard,
-        strapChosen: { ActiveDeviceChoiceStore.persisted() == .helioStrap },
+        strapChosen: { DualDeviceMode.drivesStrap() },
         wake: { done in HelioWakeCoordinator.shared.wake(.healthDelivery, done: done) })
 
     private let control: any StepDeliveryControlling

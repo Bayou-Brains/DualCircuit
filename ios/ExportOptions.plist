@@ -6,7 +6,7 @@
 	<key>method</key>
 	<string>app-store-connect</string>
 	<key>teamID</key>
-	<string>765RD9BJ8C</string>
+	<string>YOUR_TEAM_ID</string>
 	<key>signingStyle</key>
 	<string>automatic</string>
 	<!-- Upload directly to App Store Connect during export (needs the API key args in the script). -->

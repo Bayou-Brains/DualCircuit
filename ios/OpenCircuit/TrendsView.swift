@@ -52,6 +52,16 @@ struct TrendsView: View {
         .background(Theme.pageBackground)
         .navigationTitle("Trends")
         .navigationDestination(item: $selectedDay) { day in DayDetailView(day: day) }
+        .toolbar {
+            // DualCircuit: RingConn vs Helio Strap vs Combined.
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    DualCompareView()
+                } label: {
+                    Label("Compare", systemImage: "chart.line.uptrend.xyaxis")
+                }
+            }
+        }
         .task { await loadData() }
         .refreshable { await loadData() }
         .onChange(of: scenePhase) { _, phase in

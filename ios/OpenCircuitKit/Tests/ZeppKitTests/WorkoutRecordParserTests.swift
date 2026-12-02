@@ -105,15 +105,23 @@ final class WorkoutRecordParserTests: XCTestCase {
     func testAnUnknownSummaryFieldOfEveryWireTypeIsSkipped() throws {
         let expected = try ZeppWorkoutSummary.parse(Self.exampleN)
         let f = WorkoutFixture.self
-        let unknownTop = f.varintField(30, 12345)                                  // varint
-            + f.tag(31, 1) + [1, 2, 3, 4, 5, 6, 7, 8]                              // fixed64
-            + f.message(32, [0xde, 0xad, 0xbe, 0xef])                              // length-delimited
-            + f.tag(33, 5) + [0x00, 0x00, 0x80, 0x3f]                              // fixed32 (1.0f)
-            + f.message(21, f.tag(4, 5) + [0xcd, 0xcc, 0x4c, 0x40] + f.varintField(6, 77))  // 21.x (🔴)
-            + f.message(22, f.message(2, [100, 120, 140, 150, 160, 170]))           // 22.2 packed zones
+        // (Built with `+=` so Xcode 26.2's type checker handles it.)
+        var unknownTop: [UInt8] = f.varintField(30, 12345)                         // varint
+        unknownTop += f.tag(31, 1); unknownTop += [1, 2, 3, 4, 5, 6, 7, 8] as [UInt8]      // fixed64
+        unknownTop += f.message(32, [0xde, 0xad, 0xbe, 0xef])                     // length-delimited
+        unknownTop += f.tag(33, 5); unknownTop += [0x00, 0x00, 0x80, 0x3f] as [UInt8]      // fixed32 (1.0f)
+        var inner21: [UInt8] = f.tag(4, 5)
+        inner21 += [0xcd, 0xcc, 0x4c, 0x40] as [UInt8]
+        inner21 += f.varintField(6, 77)
+        unknownTop += f.message(21, inner21)                                      // 21.x (🔴)
+        unknownTop += f.message(22, f.message(2, [100, 120, 140, 150, 160, 170])) // 22.2 packed zones
         // And unknown fields of every wire type INSIDE the known messages.
-        let unknownInner = f.varintField(9, 1) + f.tag(10, 1) + [UInt8](repeating: 0xAA, count: 8)
-            + f.message(11, [1, 2]) + f.tag(12, 5) + [9, 9, 9, 9]
+        var unknownInner: [UInt8] = f.varintField(9, 1)
+        unknownInner += f.tag(10, 1)
+        unknownInner += [UInt8](repeating: 0xAA, count: 8)
+        unknownInner += f.message(11, [1, 2])
+        unknownInner += f.tag(12, 5)
+        unknownInner += [9, 9, 9, 9] as [UInt8]
         var record: [UInt8] = [0x00, 0x80]
         record += unknownTop
         record += f.message(1, Array("2.1".utf8))

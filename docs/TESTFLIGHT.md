@@ -7,7 +7,7 @@ Path from source → TestFlight. The dev-signed install (`devicectl`) is a *diff
 one produces a **Release archive uploaded to App Store Connect (ASC)**.
 
 ## 0. Project state (already done in-repo)
-- App icon: `ios/OpenCircuit/AppIcon.icon` (Icon Composer bundle; needs Xcode 26 to build).
+- App icon: `ios/OpenCircuit/Assets.xcassets/AppIcon.appiconset` (DualCircuit fork; upstream's Icon Composer bundle is kept in `ios/OpenCircuit/branding/OpenCircuit-AppIcon.icon`).
 - `ITSAppUsesNonExemptEncryption = false` — SM3 ring-auth hashing plus the Helio Strap's AES/ECDH
   link crypto, all ancillary to a health app (see `docs/APP_STORE_SUBMISSION.md`); skips the
   per-upload export-compliance prompt.

@@ -88,7 +88,7 @@ final class RingScanner: NSObject {
 
     /// Stable identifier that lets iOS associate the restored Bluetooth state with this
     /// central across relaunches. Must be constant for the life of the app.
-    private static let restoreIdentifier = "com.opencircuit.central.restore"
+    static let restoreIdentifier = "com.bayoubrains.dualcircuit.central.restore"
 
     /// UserDefaults keys for the remembered ring set. We store a LIST of connected rings'
     /// CoreBluetooth identifiers (per-device UUIDs — NOT the MAC, which iOS never exposes) plus which

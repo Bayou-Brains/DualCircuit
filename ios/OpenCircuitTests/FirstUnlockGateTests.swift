@@ -16,7 +16,7 @@ final class FirstUnlockGateTests: XCTestCase {
     /// The one test whose subject IS the keychain: the sentinel round-trips. It skips only on `-34018`
     /// (no keychain entitlement, the orchestrator's unsigned runs; `_shared-rules.md`).
     func testTheSentinelRoundTripsInTheKeychain() throws {
-        let sentinel = FirstUnlockSentinel(service: "com.standardsoftwaresolutions.opencircuit.firstUnlockSentinel.test")
+        let sentinel = FirstUnlockSentinel(service: "com.bayoubrains.dualcircuit.firstUnlockSentinel.test")
         sentinel.remove()
         defer { sentinel.remove() }
         let missing = sentinel.probe()

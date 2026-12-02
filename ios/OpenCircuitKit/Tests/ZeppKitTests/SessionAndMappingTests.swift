@@ -225,7 +225,11 @@ final class MappingAndSummaryTests: XCTestCase {
         let resting = try ZeppRecordParser.parse(.restingHeartRate, data: le32(1_790_600_000) + [8, 55] + le32(1_790_600_001) + [8, 0], start: t0)
         XCTAssertEqual(ZeppMetricMapping.samples(from: resting), [QuantitySample(kind: .restingHeartRate, start: date(1_790_600_000), value: 55)])
 
-        let spo2 = try ZeppRecordParser.parse(.spo2, data: [0x02] + le32(1_790_600_000) + [0x80 | 97] + [UInt8](repeating: 0, count: 60), start: t0)
+        var spo2Data: [UInt8] = [0x02]
+        spo2Data += le32(1_790_600_000)
+        spo2Data += [UInt8(0x80 | 97)]
+        spo2Data += [UInt8](repeating: 0, count: 60)
+        let spo2 = try ZeppRecordParser.parse(.spo2, data: spo2Data, start: t0)
         XCTAssertEqual(ZeppMetricMapping.samples(from: spo2), [QuantitySample(kind: .spo2, start: date(1_790_600_000), value: 0.97)])
         XCTAssertEqual(MetricKind.spo2.unit, "fraction")
 

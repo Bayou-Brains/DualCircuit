@@ -17,7 +17,7 @@ import ZeppKit
 // sends it unauthenticated (§7.1 Tier 0, decision 7). Nothing is ever written at setup except the
 // clock (§15.1); alarm writes happen only on an explicit user edit, one slot at a time.
 
-let helioLog = Logger(subsystem: "com.standardsoftwaresolutions.opencircuit", category: "helio")
+let helioLog = Logger(subsystem: "com.bayoubrains.dualcircuit", category: "helio")
 
 /// The link-level half of a strap connection. `HelioConnection` implements it over CoreBluetooth;
 /// the tests implement it over `FakeZeppDevice`.
@@ -1342,7 +1342,10 @@ final class HelioSession: WearableSession {
         lastSyncResult = result
         syncsFinished += 1
         if let today = result.todaySteps { steps = today }
-        if !interrupted { lastSyncAt = now }
+        if !interrupted {
+            lastSyncAt = now
+            DualDeviceMode.recordSync(.zeppOS, at: now)   // fork: Dual-Device Mode bookkeeping
+        }
         if phase == .syncing { phase = .ready }
         syncStatus = Self.status(for: result)
         syncStatusIsRoutine = Self.isRoutine(result)

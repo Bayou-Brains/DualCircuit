@@ -553,7 +553,7 @@ final class StrapWorkoutModeSessionTests: XCTestCase {
                                     random: Array(UInt8(0xf0)...UInt8(0xff)), writeLength: 244)
         device.services = [(0x0000, 0), (0x000A, 1), (0x001D, 0), (0x0029, 0), (0x0043, 0), (0x0047, 0), (0x0082, 0)]
             + (workoutEndpoint ? [(0x0019, 1)] : [])
-        device.deviceInfoReply = [0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0] + Array("9.9.9.9".utf8) + [0] + Array("1.2.3.4".utf8) + [0]
+        device.deviceInfoReply = ([0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0] as [UInt8]) + zeppTestFirmwareTail
         // 89p (d): the strap's own clock runs 2 s ahead of the phone's; an accepted `02` starts there.
         device.strapClock = { [unowned self] in UInt32(self.now.timeIntervalSince1970) + 2 }
         return device
@@ -1310,7 +1310,7 @@ final class HeartRateBroadcastAppTests: XCTestCase {
         let device = FakeZeppDevice(authKey: ZeppHex.bytes(keyHex)!, privateKey: Array(UInt8(0x81)...UInt8(0x98)),
                                     random: Array(UInt8(0xf0)...UInt8(0xff)), writeLength: 244)
         device.services = [(0x0000, 0), (0x000A, 1), (0x0029, 0), (0x0043, 0), (0x0047, 0), (0x0082, 0)]
-        device.deviceInfoReply = [0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0] + Array("9.9.9.9".utf8) + [0] + Array("1.2.3.4".utf8) + [0]
+        device.deviceInfoReply = ([0x02, 0x01, 0x0c, 0, 0, 0, 0, 0, 0, 0] as [UInt8]) + zeppTestFirmwareTail
         device.configCapabilitiesReply = [0x02, 0x03, 0x05, 0x00, 0x0b, 0x08, 0x09, 0x0a]
         device.configWriteAckStatus = ackStatus
         device.configReadHandler = { [unowned self] request in

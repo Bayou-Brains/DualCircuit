@@ -1,6 +1,6 @@
 name: OpenCircuit
 options:
-  bundleIdPrefix: com.standardsoftwaresolutions
+  bundleIdPrefix: com.bayoubrains
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
@@ -21,12 +21,12 @@ options:
 settings:
   base:
     MARKETING_VERSION: "1.0.5"
-    CURRENT_PROJECT_VERSION: "110"
+    CURRENT_PROJECT_VERSION: "113"
     # THE App Group the app and the ScoresWidget extension share (#398): the one place it is named. It
     # fills both targets' application-groups entitlement and their `OCAppGroupIdentifier` Info.plist
     # key, which `ScoresWidgetAppGroup` reads at run time. It must exist in the developer portal and
     # be on both App IDs before a device or TestFlight build (see the PR's portal steps).
-    OC_APP_GROUP_ID: group.com.standardsoftwaresolutions.opencircuit
+    OC_APP_GROUP_ID: group.com.bayoubrains.dualcircuit
     # String catalogs (#397): extract `String(localized:)`, SwiftUI literals and friends at build time
     # and prefer .xcstrings over legacy .strings. docs/LOCALIZATION.md has the refresh command.
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
@@ -48,21 +48,14 @@ targets:
     platform: iOS
     sources:
       - path: OpenCircuit
-        # AppIcon.icon is an Icon Composer BUNDLE (a directory of icon.json + layer SVGs). Excluded
-        # from the recursive scan and re-added below as a single `type: file` reference, or XcodeGen
-        # walks into it and adds the two layer SVGs as loose unknown-type resources — the bundle
-        # itself then never reaches actool and the icon silently falls back to the placeholder.
+        # Fork (DualCircuit): the app icon is Assets.xcassets/AppIcon.appiconset (one 1024px PNG; actool
+        # derives every size). Upstream's Icon Composer icon is kept as source art in
+        # branding/OpenCircuit-AppIcon.icon, excluded with the rest of branding/.
         excludes:
-          - "AppIcon.icon"
           # Design source art (icon mark + the 2026-06 candidate explorations). Referenced by
           # nothing in code — every file here was being copied into the .app as a dead resource.
           # Kept in the repo as the editable source of the shipped icon, out of the bundle.
           - "branding"
-      # The Icon Composer icon (Xcode 26 / iOS 26 liquid glass). `type: file` keeps the .icon
-      # bundle ONE file reference. actool compiles it and derives the legacy flat icons for
-      # pre-iOS-26 (deployment target is 17.0), so this replaces the old 1024px AppIcon.appiconset.
-      - path: OpenCircuit/AppIcon.icon
-        type: file
       # Shared/ holds WorkoutActivityAttributes — the ActivityKit contract compiled into BOTH the
       # app (starts/updates the Live Activity) and the WorkoutWidget extension (renders it).
       - path: Shared
@@ -103,8 +96,8 @@ targets:
           UIImageRespectsSafeAreaInsets: true
           UIColorName: LaunchBackground
         # User-facing app name (home screen, Settings). Independent of PRODUCT_NAME / bundle id,
-        # which stay "OpenCircuit"/com.standardsoftwaresolutions.opencircuit internally (#100 rebrand).
-        CFBundleDisplayName: OpenCircuit
+        # which stay "OpenCircuit"/com.bayoubrains.dualcircuit internally (#100 rebrand).
+        CFBundleDisplayName: DualCircuit
         # Version/build come from the build settings below (single source of truth). XcodeGen
         # generates this Info.plist, so these MUST live here, not be hand-edited into the plist.
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
@@ -127,8 +120,8 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         # HealthKit auth strings (Phase 4) — required or the app crashes on request. Shown verbatim
         # in the iOS permission dialogs, so they use the user-facing name "OpenCircuit".
-        NSHealthShareUsageDescription: "OpenCircuit reads your Apple Health data, such as sleep, heart rate, and activity, to show your trends and baselines alongside your ring's or strap's readings. If you turn on background syncing for the strap, it also reads your iPhone's step count, only to know when to sync."
-        NSHealthUpdateUsageDescription: "OpenCircuit writes your ring's or strap's metrics into Apple Health."
+        NSHealthShareUsageDescription: "DualCircuit reads your Apple Health data, such as sleep, heart rate, and activity, to show your trends and baselines alongside your ring's or strap's readings. If you turn on background syncing for the strap, it also reads your iPhone's step count, only to know when to sync."
+        NSHealthUpdateUsageDescription: "DualCircuit writes your ring's or strap's metrics into Apple Health."
         # Live Activities (workout modal): required for the app to start an ActivityKit Live Activity
         # showing live workout time / calories / heart rate on the Lock Screen + Dynamic Island.
         NSSupportsLiveActivities: true
@@ -139,18 +132,18 @@ targets:
         # writing a label it could only lose. See Shared/HeadacheQuickLink.swift. MUST live here —
         # XcodeGen regenerates Info.plist and would strip a hand-edited key.
         CFBundleURLTypes:
-          - CFBundleURLName: com.standardsoftwaresolutions.opencircuit
+          - CFBundleURLName: com.bayoubrains.dualcircuit
             CFBundleTypeRole: Editor
             CFBundleURLSchemes:
               - opencircuit
         # BLE (Phase 3) — required to connect to the ring, or the Amazfit Helio Strap (#215).
-        NSBluetoothAlwaysUsageDescription: "OpenCircuit connects to your RingConn ring or Amazfit Helio Strap over Bluetooth Low Energy."
+        NSBluetoothAlwaysUsageDescription: "DualCircuit connects to your RingConn ring or Amazfit Helio Strap over Bluetooth Low Energy."
         # Location (Phase 3, #75) — used ONLY during an active workout: to map the GPS route
         # (outdoor; the ring has no GPS) AND, with the `location` background mode below, to keep
         # the app alive so heart-rate recording continues while the phone is locked. Not used at
         # any other time. The `location` background mode is REQUIRED before setting
         # allowsBackgroundLocationUpdates=true at runtime, or CoreLocation throws.
-        NSLocationWhenInUseUsageDescription: "OpenCircuit uses your location during an active workout to map outdoor routes and to keep recording your heart rate while your phone is locked. It is never used outside of a workout."
+        NSLocationWhenInUseUsageDescription: "DualCircuit uses your location during an active workout to map outdoor routes and to keep recording your heart rate while your phone is locked. It is never used outside of a workout."
         # Background sync while suspended (docs/HANDOFF_MACOS_IOS.md). `processing` enables the
         # BGProcessingTask (longer runtime) so the optical-HR poll can clear its ~60 s warm-up in
         # the background (#45/#50 follow-up). iOS still runs it at its discretion, so this is
@@ -163,23 +156,23 @@ targets:
           - fetch
           - processing
         BGTaskSchedulerPermittedIdentifiers:
-          - com.standardsoftwaresolutions.opencircuit.bgrefresh
-          - com.standardsoftwaresolutions.opencircuit.bgprocessing
+          - com.bayoubrains.dualcircuit.bgrefresh
+          - com.bayoubrains.dualcircuit.bgprocessing
         # The App Group the Today scores widget reads its snapshot from (#398). Filled from
         # OC_APP_GROUP_ID at the top of this file; never type the group id anywhere else.
         OCAppGroupIdentifier: "$(OC_APP_GROUP_ID)"
-    # HealthKit entitlement enabled (2026-06-15) — signed under the paid Standard Software Solutions team
-    # (DEVELOPMENT_TEAM below). The App ID com.standardsoftwaresolutions.opencircuit carries the HealthKit
-    # capability in that account; automatic signing registers it on first build.
+    # HealthKit entitlement enabled — needs a paid Apple Developer team (set DEVELOPMENT_TEAM below to
+    # your own). The App ID com.bayoubrains.dualcircuit must carry the HealthKit capability in that
+    # account; automatic signing registers it on first build.
     entitlements:
       path: OpenCircuit/OpenCircuit.entitlements
       # #233 (decision 33): HealthKit background delivery of the iPhone's step count, the strap's
       # second wake. An entitlement, not a background mode (decision 26 holds).
       # #398: the App Group shared with the ScoresWidget extension (OC_APP_GROUP_ID, top of this file).
-      properties: { com.apple.developer.healthkit: true, com.apple.developer.healthkit.background-delivery: true, com.apple.security.application-groups: ["$(OC_APP_GROUP_ID)"] }
+      properties: { com.apple.developer.healthkit: true, com.apple.developer.healthkit.background-delivery: true }
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.standardsoftwaresolutions.opencircuit
+        PRODUCT_BUNDLE_IDENTIFIER: com.bayoubrains.dualcircuit
         # MARKETING_VERSION / CURRENT_PROJECT_VERSION are defined at PROJECT level (top of this file)
         # so the app and the WorkoutWidget extension always share one build number. The app's
         # Info.plist references them via $(MARKETING_VERSION)/$(CURRENT_PROJECT_VERSION).
@@ -192,15 +185,14 @@ targets:
         # and the deployment target is 17.0: weak-link it so the app still launches on iOS 17 and 18,
         # where every use sits behind `#available(iOS 26.0, *)`.
         OTHER_LDFLAGS: ["$(inherited)", "-weak_framework", "FoundationModels"]
-        # App icon is OpenCircuit/AppIcon.icon (Icon Composer). Set explicitly so CLI/device builds
-        # assign it after xcodegen. The name must match the .icon file's basename; there must be
-        # NO AppIcon.appiconset left in Assets.xcassets or actool errors on the duplicate name.
+        # App icon: Assets.xcassets/AppIcon.appiconset (fork: the DualCircuit icon). Set explicitly so
+        # CLI/device builds assign it after xcodegen; there must be no other AppIcon (e.g. an AppIcon.icon
+        # bundle in the target) or actool errors on the duplicate name.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        # On-device signing. Set here so CLI device builds work after `xcodegen generate`
-        # (which would otherwise drop the team and fail signing). Team 765RD9BJ8C =
-        # S&S Holdings International LLC (DBA Standard Software Solutions); paid, HealthKit-capable.
+        # On-device signing. Set DEVELOPMENT_TEAM to your own Apple Developer Team ID (paid,
+        # HealthKit-capable) — left blank here so contributors supply their own.
         CODE_SIGN_STYLE: Automatic
-        DEVELOPMENT_TEAM: 765RD9BJ8C
+        DEVELOPMENT_TEAM: ""
 
   # WidgetKit app-extension that renders the workout Live Activity (Lock Screen + Dynamic Island).
   # It has NO OpenCircuitKit dependency on purpose: the only shared code is Shared/ (the ActivityKit
@@ -215,7 +207,7 @@ targets:
     info:
       path: WorkoutWidget/Info.plist
       properties:
-        CFBundleDisplayName: OpenCircuit Workout
+        CFBundleDisplayName: DualCircuit Workout
         # MUST match the app's version/build (project-level settings) — App Store validation rejects
         # an extension whose CFBundleVersion differs from the containing app's.
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
@@ -224,14 +216,14 @@ targets:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.standardsoftwaresolutions.opencircuit.WorkoutWidget
+        PRODUCT_BUNDLE_IDENTIFIER: com.bayoubrains.dualcircuit.WorkoutWidget
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
         # Same paid team as the app so automatic signing registers the extension's App ID and the
         # embedded extension is signed consistently for device builds / TestFlight.
         CODE_SIGN_STYLE: Automatic
-        DEVELOPMENT_TEAM: 765RD9BJ8C
+        DEVELOPMENT_TEAM: ""
 
   # The Today scores widgets (#398, decision 95c): Sleep, Recovery and Strain on the home screen (small,
   # medium) and lock screen (rectangular, one circle per score). It READS the snapshot the app writes to
@@ -247,11 +239,11 @@ targets:
       - path: ScoresShared
     entitlements:
       path: ScoresWidget/ScoresWidget.entitlements
-      properties: { com.apple.security.application-groups: ["$(OC_APP_GROUP_ID)"] }
+      properties: {}
     info:
       path: ScoresWidget/Info.plist
       properties:
-        CFBundleDisplayName: OpenCircuit Scores
+        CFBundleDisplayName: DualCircuit Scores
         # MUST match the app's version/build (project-level settings), as for WorkoutWidget.
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
@@ -260,12 +252,12 @@ targets:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.standardsoftwaresolutions.opencircuit.ScoresWidget
+        PRODUCT_BUNDLE_IDENTIFIER: com.bayoubrains.dualcircuit.ScoresWidget
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic
-        DEVELOPMENT_TEAM: 765RD9BJ8C
+        DEVELOPMENT_TEAM: ""
 
   OpenCircuitTests:
     type: bundle.unit-test
@@ -279,7 +271,7 @@ targets:
       - target: OpenCircuit
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.standardsoftwaresolutions.opencircuit.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.bayoubrains.dualcircuit.tests
         SWIFT_VERSION: "5.9"
         GENERATE_INFOPLIST_FILE: YES
 

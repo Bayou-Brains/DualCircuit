@@ -87,8 +87,10 @@ extension LocalStore {
             .filter { log.owns(device, at: lastInstant($0)) }
             .sorted { $0.start < $1.start }
         guard let newest = fresh.last?.start else { return 0 }
+        // Fork, Dual-Device Mode: one device per 15-min step bucket (no-op otherwise).
+        let stored = dualStrapStepMinutes(fresh, log: log)
         var dailies: [Date: StoredDaily] = [:]
-        for minute in fresh {
+        for minute in stored {
             let delta = Int(minute.value)
             let start = max(minute.start, log.ownershipStart(at: lastInstant(minute)))
             let day = Calendar.current.startOfDay(for: start)
@@ -108,7 +110,11 @@ extension LocalStore {
         }
         stageHelioCursor(Self.helioStepCursorName, to: newest, device: device)
         do { try context.save() } catch { context.rollback(); throw error }
-        return fresh.count
+        if log.dual?.blend != nil {   // fork, Dual-Device Mode: Weighted Average mixes both devices' totals
+            dualRebalanceSteps(ending: fresh.map(\.start), log: log)
+            try? context.save()
+        }
+        return stored.count
     }
 
     // MARK: Nights (decisions 12, 13)
@@ -504,9 +510,16 @@ final class HelioStoreSink: HelioHistorySink {
 
     /// `ownedNights` with the decision-73c counts, and the owned blocks that stood alone (decision 76a).
     private func ownedSleep(timeline: SyncDeviceID, now: Date) -> HelioSleepSelection.ActivityJoin {
+        let staged = sessions.compactMap { HelioSleepSelection.night(from: $0, now: now) }
+        // Fork, Dual-Device Mode: an overnight sleep the strap staged natively takes its night
+        // (`DualSleepRule`) before the ownership checks below read the log. No-op otherwise.
+        if LocalStore.ownershipLog().dual != nil {
+            for night in staged where HelioSleepSelection.isOvernightSleep(night) {
+                _ = store.dualClaimNightForStrap(night.window, log: LocalStore.ownershipLog())
+            }
+        }
         let log = LocalStore.ownershipLog()
         let family = DeviceOwnershipLog.Family(timeline: timeline)
-        let staged = sessions.compactMap { HelioSleepSelection.night(from: $0, now: now) }
         let blocks = HelioSleepSelection.activityBlocks(from: activity, sessions: staged, now: now)
             .filter { log.owner(ofNightFrom: $0.window.start, to: $0.window.end) == family }
         return HelioSleepSelection.nights(sessions: ownedSessions(staged, timeline: timeline), activityBlocks: blocks)

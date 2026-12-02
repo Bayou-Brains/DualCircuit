@@ -253,6 +253,9 @@ enum DeviceCopy {
     static var bluetoothPermission: String { String(localized: "Bluetooth — to find and connect to your \(list(all.map(\.noun))).") }
 
     /// `DeviceChoiceView`'s footer, also on onboarding's "Your wearable" page.
+    /// Fork: Dual-Device Mode.
+    static let dualMode = String(localized: "Syncs the RingConn ring and the Amazfit Helio Strap one after the other, and combines them: where only one was worn, its data is used; where both were, one device per metric is used, so Apple Health never counts anything twice. Heart rate, steps, active energy and exercise come from the strap, SpO2, HRV and skin temperature from the ring, and sleep from the strap when it staged the night. Set up each device below; neither one's setup affects the other.")
+    static let dualPrimary = String(localized: "Both devices are synced. The primary device decides which device's screens the app shows; tap the Helio Strap to set it up or change its key.")
     static let oneAtATime = String(localized: "OpenCircuit uses one device at a time. Switching keeps each device's history on this phone, and only the device in use is searched for and connected.")
 
     /// The not-affiliated and not-a-medical-device text, shared by onboarding's last page and
