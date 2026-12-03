@@ -5,9 +5,10 @@
 // minutes"; `SleepNapModel(start,end,isLongNap,sleepPhases,isEdited)` pp.txt:b3458). We detect
 // the same daytime sleep from the SAME motion signal `SleepDetection` already uses — reusing
 // `ActivityPeriod.detectFromMotion` over the day's 0x4c `[10:15]` motion 🟢 — then keep only
-// stillness blocks that are (a) ≥ 15 min, (b) NOT the main overnight sleep, and (c) daytime
-// (a non-overnight midpoint, via `SleepWindow.isOvernightBlock`). That last gate is what keeps
-// naps from double-counting against the main night.
+// stillness blocks that are (a) ≥ 15 min, (b) NOT the main overnight sleep, and (c) not a
+// long overnight block (`SleepWindow.isOvernightBlock` applies only at or above
+// `ActivityPeriod.minSleepDuration`, so a short early-evening sleep can still be a nap instead of
+// disappearing as neither a nap nor a night).
 
 import Foundation
 
@@ -27,6 +28,48 @@ public enum NapDetection {
     /// real sleep blocks run 43–67 % sleep-vitals while the awake all-day channel's still runs are
     /// 0–25 %, so 0.35 separates them with margin; verify against an on-device daytime nap.
     public static let minNapSleepVitalsShare = 0.35
+    /// A clearly-daytime nap (midpoint before `earlyDaytimeMidpointEndMinutes`) may be confirmed
+    /// this soon after it ends, instead of waiting the full `ActivityPeriod.maxSleepPause` hour.
+    /// Evening sleep still waits the full hour so it is never frozen as a nap if the night is starting.
+    public static let earlyDaytimeSettle: TimeInterval = 15 * 60
+    /// Midpoint (minutes since local midnight) must be before this to early-confirm. 18:00 keeps a
+    /// 14:00 nap eligible and a 19:00 evening doze on the slow path.
+    public static let earlyDaytimeMidpointEndMinutes = 18 * 60
+
+    /// Why a stillness block was not stored as a confirmed nap. For diagnostics only (no PII).
+    public enum Rejection: Equatable, Sendable, CustomStringConvertible {
+        case tooShort
+        case overlapsExcluded
+        case longOvernight
+        case lowVitalsShare
+        case openTail
+        case retentionCut
+        public var description: String {
+            switch self {
+            case .tooShort: return "too short"
+            case .overlapsExcluded: return "overlaps excluded sleep"
+            case .longOvernight: return "long overnight block"
+            case .lowVitalsShare: return "sleep-vitals share below 0.35"
+            case .openTail: return "still open / confirming"
+            case .retentionCut: return "archive retention cut"
+            }
+        }
+    }
+
+    /// A nap the pass can already show, either stored or still confirming.
+    public enum Verdict: Equatable, Sendable {
+        case confirmed(Nap)
+        case pending(Nap)
+        public var nap: Nap {
+            switch self {
+            case .confirmed(let n), .pending(let n): return n
+            }
+        }
+        public var isPending: Bool {
+            if case .pending = self { return true }
+            return false
+        }
+    }
 
     public struct Nap: Equatable, Sendable {
         public let start: Date
@@ -69,14 +112,11 @@ public enum NapDetection {
             guard p.duration >= minNapDuration else { return nil }
             // Exclude the main overnight sleep (and anything overlapping it) — no double-count.
             if excluded.contains(where: { p.start < $0.end && p.end > $0.start }) { return nil }
-            // Daytime only: a block whose MIDPOINT is at night is (another) night/long sleep,
-            // not a nap — reuse the overnight-block test (inverted) so the rule matches the
-            // main-night gate exactly.
-            // Deliberately the TWO-ARGUMENT form: the `onsetIsUnobserved:` overload presumes a
-            // cut-off onset and extrapolates a 7 h night backwards, which is meaningless for a nap — a
-            // nap is judged as ITSELF, exactly as observed. (Using it here would let a nap whose onset
-            // sits behind a data hole be reclassified as night and silently dropped from the list.)
-            if SleepWindow.isOvernightBlock(start: p.start, end: p.end) { return nil }
+            // A LONG block whose midpoint is overnight is another night, not a nap. Short
+            // blocks (under `minSleepDuration`) are allowed through even with an evening
+            // midpoint, so a 20–45 min early-evening doze is a nap instead of being dropped as
+            // neither a nap nor a main night. Deliberately the TWO-ARGUMENT overnight test.
+            if isLongOvernight(p) { return nil }
             // Real nap vs awake stillness: require the block to be predominantly ring-measured
             // sleep, so the all-day channel's activity-tagged sedentary stillness is excluded
             // (motion detection alone classes it as sleep). See `minNapSleepVitalsShare`.
@@ -147,12 +187,31 @@ public enum NapDetection {
     public static func ringNaps(from input: RingNapInput,
                                 temperatures: [TemperatureSample] = [],
                                 epoch: Int = Command.syncEpoch) -> [Nap] {
+        ringNapVerdicts(from: input, temperatures: temperatures, epoch: epoch).compactMap {
+            if case .confirmed(let nap) = $0 { return nap }
+            return nil
+        }
+    }
+
+    /// Confirmed naps plus in-progress / recently-ended candidates the UI can show as
+    /// "possible nap, confirming…". Evening sleep still in the open tail is pending, never
+    /// confirmed — that is what stops a 19:00 doze being frozen as a nap if the night is starting.
+    public static func pendingRingNaps(from input: RingNapInput,
+                                       temperatures: [TemperatureSample] = [],
+                                       epoch: Int = Command.syncEpoch) -> [Nap] {
+        ringNapVerdicts(from: input, temperatures: temperatures, epoch: epoch).compactMap {
+            if case .pending(let nap) = $0 { return nap }
+            return nil
+        }
+    }
+
+    public static func ringNapVerdicts(from input: RingNapInput,
+                                       temperatures: [TemperatureSample] = [],
+                                       epoch: Int = Command.syncEpoch) -> [Verdict] {
         guard let first = input.records.first else { return [] }
         let clusters = BulkSleep.sleepClusters(from: input.records, temperatures: temperatures, epoch: epoch)
-        var excluded = clusters.filter {
-            $0.duration > ActivityPeriod.minSleepDuration
-                && SleepWindow.isOvernightBlock(start: $0.start, end: $0.end)
-        }
+        var excluded = clusters.filter { isLongOvernight($0) }
+        var openTail = [] as [ActivityPeriod]
         if input.headIsRetentionCut {
             let head = first.date(epoch: epoch)
             let reach = head.addingTimeInterval(ActivityPeriod.maxSleepPause)
@@ -162,11 +221,76 @@ public enum NapDetection {
         if let last = input.records.last {
             let newest = last.date(epoch: epoch)
             let openFrom = newest.addingTimeInterval(-ActivityPeriod.maxSleepPause)
-            let start = clusters.filter { $0.end > openFrom }.map(\.start).min() ?? openFrom
-            excluded.append(ActivityPeriod(activity: .sleep, start: min(start, openFrom),
-                                           end: newest.addingTimeInterval(TimeInterval(BulkRecord.epochSeconds))))
+            for cluster in clusters where cluster.end > openFrom {
+                if isEarlyConfirmable(cluster, newest: newest) { continue }
+                openTail.append(cluster)
+                excluded.append(cluster)
+            }
         }
-        return naps(from: input.records, excluding: excluded, temperatures: temperatures, epoch: epoch)
+        let confirmed = naps(from: input.records, excluding: excluded, temperatures: temperatures, epoch: epoch)
+        var verdicts: [Verdict] = confirmed.map { .confirmed($0) }
+        // Pending: open-tail clusters that would otherwise be naps (duration, vitals, not a
+        // long overnight, not overlapping a confirmed night / confirmed nap).
+        for cluster in openTail {
+            guard cluster.duration >= minNapDuration else { continue }
+            if isLongOvernight(cluster) { continue }
+            if excluded.contains(where: { $0.start != cluster.start && $0.end != cluster.end
+                                            && cluster.start < $0.end && cluster.end > $0.start
+                                            && isLongOvernight($0) }) { continue }
+            if confirmed.contains(where: { cluster.start < $0.end && cluster.end > $0.start }) { continue }
+            guard sleepVitalsShare(of: cluster, in: input.records, epoch: epoch) >= minNapSleepVitalsShare else {
+                continue
+            }
+            let segs = napSegments(from: input.records, period: cluster, epoch: epoch)
+            verdicts.append(.pending(Nap(start: cluster.start, end: cluster.end, segments: segs)))
+        }
+        return verdicts.sorted { $0.nap.start < $1.nap.start }
+    }
+
+    /// A long overnight block is a night, not a nap. Short blocks are never excluded on midpoint
+    /// alone, so a 20–45 min early-evening sleep is not dropped.
+    public static func isLongOvernight(_ period: ActivityPeriod) -> Bool {
+        period.duration >= ActivityPeriod.minSleepDuration
+            && SleepWindow.isOvernightBlock(start: period.start, end: period.end)
+    }
+
+    /// Clearly-daytime, already ended, and settled for `earlyDaytimeSettle`. Evening starts stay
+    /// on the one-hour path so an in-progress night is never confirmed as a nap.
+    public static func isEarlyConfirmable(_ period: ActivityPeriod, newest: Date,
+                                          calendar: Calendar = .current) -> Bool {
+        guard period.end < newest,
+              newest.timeIntervalSince(period.end) >= earlyDaytimeSettle else { return false }
+        let mid = period.start.addingTimeInterval(period.duration / 2)
+        let midMinutes = minutesSinceMidnight(mid, calendar: calendar)
+        let startMinutes = minutesSinceMidnight(period.start, calendar: calendar)
+        return midMinutes >= 9 * 60 && midMinutes < earlyDaytimeMidpointEndMinutes
+            && startMinutes < earlyDaytimeMidpointEndMinutes
+    }
+
+    static func minutesSinceMidnight(_ date: Date, calendar: Calendar) -> Int {
+        let c = calendar.dateComponents([.hour, .minute], from: date)
+        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+    }
+
+    /// Diagnostic reason a period was not a confirmed nap, if any. No timestamps or identifiers.
+    public static func rejection(of period: ActivityPeriod,
+                                 records: [BulkRecord],
+                                 excluded: [ActivityPeriod],
+                                 newest: Date?,
+                                 epoch: Int = Command.syncEpoch) -> Rejection? {
+        if period.activity != .sleep || period.duration < minNapDuration { return .tooShort }
+        if excluded.contains(where: { period.start < $0.end && period.end > $0.start }) {
+            return isLongOvernight(period) ? .longOvernight : .overlapsExcluded
+        }
+        if isLongOvernight(period) { return .longOvernight }
+        if sleepVitalsShare(of: period, in: records, epoch: epoch) < minNapSleepVitalsShare {
+            return .lowVitalsShare
+        }
+        if let newest, period.end > newest.addingTimeInterval(-ActivityPeriod.maxSleepPause),
+           !isEarlyConfirmable(period, newest: newest) {
+            return .openTail
+        }
+        return nil
     }
 
     /// Fraction of a candidate block's WORN epochs the ring measured as sleep (sleep-vitals layout).

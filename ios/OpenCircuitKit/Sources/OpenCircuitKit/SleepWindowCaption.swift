@@ -99,11 +99,20 @@ public enum SleepWindowCaption {
             return String(localized: "Asleep between \(clock(onset)) and \(clock(wake)) · nothing was recorded across part of that \(SleepConfidence.approximateDuration(span)) window", bundle: .module)
         }
 
-        var parts = [String(localized: "Asleep \(clock(onset))–\(clock(wake))", bundle: .module)]
+        // Always two clocks when we have an in-bed start: "In bed … · Asleep …–…". A missing
+        // lead-in (in-bed start equal to onset) is a first-class caveat, not a silent 0-minute
+        // latency that reads as "fell asleep the moment you got into bed."
+        var parts: [String] = []
+        if let inBedStart {
+            parts.append(String(localized: "In bed \(clock(inBedStart))", bundle: .module))
+        }
+        parts.append(String(localized: "Asleep \(clock(onset))–\(clock(wake))", bundle: .module))
         if let inBedStart {
             let latency = onset.timeIntervalSince(inBedStart)
             if latency >= minimumLatency, latency < maximumLatency {
                 parts.append(String(localized: "\(String(Int((latency / 60).rounded())))m to fall asleep", bundle: .module))
+            } else if latency < minimumLatency {
+                parts.append(String(localized: "time in bed before sleep wasn’t measured", bundle: .module))
             }
         }
         return parts.joined(separator: " · ")

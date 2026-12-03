@@ -300,13 +300,22 @@ public enum SleepStaging {
         /// Max epochs (150 s each) to reach back before the detected in-bed start when re-opening the
         /// envelope over a measured awake-in-bed lead-in. `0` DISABLES the widen entirely, so every
         /// night — including the 100 %-efficiency ones — stages byte-identically to the pre-widen
-        /// model (the regression escape hatch, mirroring `motionAwakeVitalsHalfWindow = 0`). ~24 ≈ 1 h.
+        /// model (the regression escape hatch, mirroring `motionAwakeVitalsHalfWindow = 0`). Default 48 ≈ 2 h,
+        /// in line with `HelioInBedLeadIn.maxLength`; 72 ≈ 3 h is the upper bound we considered.
         public var preOnsetBedtimeReachEpochs: Int
         /// Largest short sensor/history gap (in 150-second epoch intervals) that the bedtime widen
         /// may cross. A few missing epochs are common while the ring changes measurement state; a
         /// much longer awake-bordered hole remains ambiguous and must not be called time in bed.
         /// ~5 ≈ 12.5 min, covering the device-observed 2026-07-18 11-minute dropout.
         public var preOnsetBedtimeMaxGapEpochs: Int
+        /// Heart-rate ceiling that STOPS the bedtime walk-back, not a trigger that starts it.
+        /// Worn + still (or lightly moving) epochs at or below the sleeping floor plus this margin
+        /// stay in the in-bed lead-in, including calm in-bed with already-low HR. An epoch above
+        /// the ceiling is treated as up-and-about (sofa / desk / walking) and ends the walk so
+        /// we do not invent bedtime across an evening of sitting. 30 bpm matches the
+        /// "definitely awake" band used elsewhere and still admits a typical reading-in-bed lead-in
+        /// (~20 bpm above the floor).
+        public var preOnsetDeskHRMarginBPM: Double
 
         // --- SpO2-CADENCE wake OFFSET (the "reported wake is when you synced" fix, #190) ---------
         // Every pass above locates final wake from the SLEEPER (HR, motion, HRV density). When the
@@ -425,8 +434,9 @@ public enum SleepStaging {
                     offsetNoReturnMinMarginBPM: Double = 2,
                     minConsolidatedSleepEpochs: Int = 16,
                     deepBaselineMarginBPM: Double = 18,
-                    preOnsetBedtimeReachEpochs: Int = 24,
+                    preOnsetBedtimeReachEpochs: Int = 48,
                     preOnsetBedtimeMaxGapEpochs: Int = 5,
+                    preOnsetDeskHRMarginBPM: Double = 30,
                     cadenceWakeQuietEpochs: Int = 20,
                     cadenceWakeMaxQuietEpochs: Int = 240,
                     stagedWearGate: Bool = true) {
@@ -462,6 +472,7 @@ public enum SleepStaging {
             self.deepBaselineMarginBPM = deepBaselineMarginBPM
             self.preOnsetBedtimeReachEpochs = preOnsetBedtimeReachEpochs
             self.preOnsetBedtimeMaxGapEpochs = preOnsetBedtimeMaxGapEpochs
+            self.preOnsetDeskHRMarginBPM = preOnsetDeskHRMarginBPM
             self.cadenceWakeQuietEpochs = cadenceWakeQuietEpochs
             self.cadenceWakeMaxQuietEpochs = cadenceWakeMaxQuietEpochs
             self.stagedWearGate = stagedWearGate
@@ -582,16 +593,19 @@ public enum SleepStaging {
         classify(from: records, temperatures: wearTemperatures, baseline: baseline)
     }
 
-    /// Extend the in-bed envelope back over a MEASURED awake-in-bed lead-in that the motion still-block
-    /// missed — a moving/reading-in-bed stretch before onset — so a fast-onset night stops reporting a
-    /// phantom 100 % efficiency. Guarantees (each verified by a test):
-    ///   • ONSET/WAKE UNTOUCHED — only the first `.inBed` segment's start moves and a leading `.awake`
-    ///     is prepended; the asleep segments (and thus `sleepOnset`/`sleepWake`, the #176 edit anchors)
-    ///     are byte-identical. So this widens `inBed`/`awake`/lowers efficiency, never re-times sleep.
-    ///   • FAST-ONSET ONLY — fires only when the in-bed envelope already opens exactly at onset (no
-    ///     pre-onset `.awake`). A 07-11-style night (a detected still-but-awake lead-in) is untouched.
-    ///   • MEASURED, NOT FABRICATED — `preOnsetBedStart` widens only on real worn epochs carrying an
-    ///     elevated (awake) HR; with no such lead-in it returns nil and the night stays as staged.
+    /// Extend the in-bed envelope back over a MEASURED worn lead-in that the motion still-block
+    /// missed — reading in bed, or calm still time in bed with already-low HR — so a night stops
+    /// reporting a phantom 100 % efficiency. Guarantees (each verified by a test):
+    ///   • ONSET/WAKE UNTOUCHED — only the first `.inBed` segment's start may move earlier and a
+    ///     leading `.awake` is added or extended; the asleep segments (and thus `sleepOnset` /
+    ///     `sleepWake`, the #176 edit anchors) are byte-identical. So this widens `inBed`/`awake` /
+    ///     lowers efficiency, never re-times sleep.
+    ///   • NOT FAST-ONSET-ONLY — if staging already marked some pre-onset awake, the walk can still
+    ///     push bedtime earlier over worn time in front of that lead-in. A 07-11-style night whose
+    ///     in-bed start is already the first worn epoch is unchanged.
+    ///   • MEASURED, NOT FABRICATED — `preOnsetBedStart` widens only on real worn epochs inside the
+    ///     reach, and never across an unbridgeable recording hole. Elevated HR is a STOP guard
+    ///     (sofa / desk / walking), not a required trigger, so calm in-bed is admitted.
     ///   • BYTE-IDENTICAL WHEN OFF — `preOnsetBedtimeReachEpochs == 0` short-circuits to `segments`.
     private static func applyBedtimeWiden(_ segments: [SleepSegment], records: [BulkRecord],
                                           epoch: Int, tuning: Tuning) -> [SleepSegment] {
@@ -602,24 +616,31 @@ public enum SleepStaging {
                   $0.stage == .inBed && $0.start <= onset && onset < $0.end
               })
         else { return segments }
-        // Fast-onset only: the envelope opens exactly at onset and nothing awake precedes it.
-        guard segments[inBedIdx].start == onset,
-              !segments.contains(where: { $0.stage == .awake && $0.start < onset })
-        else { return segments }
         guard let bedStart = preOnsetBedStart(records: records, onset: onset, epoch: epoch, tuning: tuning),
-              bedStart < onset else { return segments }
+              bedStart < segments[inBedIdx].start else { return segments }
         var out = segments
+        let oldStart = segments[inBedIdx].start
         out[inBedIdx] = SleepSegment(start: bedStart, end: segments[inBedIdx].end, stage: .inBed)
-        out.append(SleepSegment(start: bedStart, end: onset, stage: .awake))
+        if let awakeIdx = out.firstIndex(where: { $0.stage == .awake && $0.start < onset && $0.end <= onset + 0.5 }) {
+            // Extend an existing leading-awake run back to the earlier bedtime; do not double-count.
+            let awake = out[awakeIdx]
+            out[awakeIdx] = SleepSegment(start: min(awake.start, bedStart), end: max(awake.end, onset),
+                                         stage: .awake)
+        } else {
+            out.append(SleepSegment(start: bedStart, end: oldStart == onset ? onset : min(oldStart, onset),
+                                    stage: .awake))
+        }
         return out.sorted { $0.start < $1.start }
     }
 
     /// The earliest time we can HONESTLY call "in bed" before `onset`. Walks worn epochs backward from
     /// onset, bridging small data gaps (or a larger gap only while HR stays at sleep level on both
-    /// sides — asleep across it, so bridging doesn't invent bed time during an up-and-about spell), and
-    /// widens ONLY if the run contains at least one genuinely-awake epoch (HR ≥ sleeping floor + wake
-    /// margin). Returns nil — no widen — when no measured awake-in-bed lead-in exists (the honest
-    /// fast-onset outcome), bounding the reach to `preOnsetBedtimeReachEpochs`.
+    /// sides — asleep across it, so bridging doesn't invent bed time during an up-and-about spell),
+    /// and stops at an epoch whose HR is above the sleeping floor by `preOnsetDeskHRMarginBPM` (the
+    /// sofa / desk / walking guard). Calm still in-bed — worn, already at the sleeping floor — is
+    /// admitted; elevated HR is no longer required. Returns nil when there is no worn epoch to
+    /// walk, bounding the reach to `preOnsetBedtimeReachEpochs`. Does not invent time across an
+    /// unbridgeable recording hole.
     private static func preOnsetBedStart(records: [BulkRecord], onset: Date, epoch: Int,
                                          tuning: Tuning) -> Date? {
         let interval = TimeInterval(BulkRecord.epochSeconds)   // 0x96 = 150 s, canonical
@@ -631,6 +652,7 @@ public enum SleepStaging {
         guard sleepHR.count >= 4 else { return nil }
         let floor = percentile(sleepHR.sorted(), tuning.sleepFloorPercentile)
         let wakeThreshold = floor + tuning.wakeHRMarginBPM
+        let deskCeiling = floor + tuning.preOnsetDeskHRMarginBPM
         // HR at onset seeds the first gap's asleep-bridge test (defaults to the floor if not found —
         // floor ≤ threshold, so a genuinely-asleep first gap still bridges).
         let onsetHR = records.first { abs($0.date(epoch: epoch).timeIntervalSince(onset)) < 1 }?
@@ -644,26 +666,26 @@ public enum SleepStaging {
             .sorted { $0.counter > $1.counter }
         guard !pre.isEmpty else { return nil }
         var bedStart: Date?
-        var sawAwake = false
         var prevTime = onset
         var prevHR = onsetHR
         for r in pre {
             let t = r.date(epoch: epoch)
             let hr = Double(r.heartRate!)
+            // Up-and-about: this epoch itself is not in bed, and nothing earlier is either.
+            if hr > deskCeiling { break }
             let gap = prevTime.timeIntervalSince(t)
             // Tolerate a SHORT dropout (real 0x4c streams can miss several epochs while changing
-            // measurement state) so measured awake lead-in is not discarded. Longer gaps still
+            // measurement state) so measured lead-in is not discarded. Longer gaps still
             // require sleep-level HR on both sides and therefore retain the anti-fabrication guard.
             let maxShortGap = interval * Double(max(1, tuning.preOnsetBedtimeMaxGapEpochs))
             let contiguous = gap <= maxShortGap
             let asleepBridge = hr <= wakeThreshold && prevHR <= wakeThreshold
             guard contiguous || asleepBridge else { break }
             bedStart = t
-            if hr >= wakeThreshold { sawAwake = true }
             prevTime = t
             prevHR = hr
         }
-        return sawAwake ? bedStart : nil
+        return bedStart
     }
 
     /// Stage ONE contiguous record run (no internal data gaps) into `inBed` + stage segments.

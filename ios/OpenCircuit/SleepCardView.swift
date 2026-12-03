@@ -35,7 +35,8 @@ struct SleepCardView: View {
     /// wider than 1 so the rolling skin-temp baseline + the offset mini-chart (#69) have history;
     /// `latest` (= `storedSleep.first`) still drives the headline night.
     @Query private var storedSleep: [StoredSleepSummary]
-    /// Today's auto-detected naps (#76), latest first.
+    /// Recent auto-detected naps (#76), latest first. The query is a 2-day lookback;
+    /// `visibleNaps` then keeps only those in the night being viewed.
     @Query private var todayNaps: [StoredNap]
     /// What this night's two edges and its duration honestly support (#198), resolved in the same
     /// off-render-path `.task(id:)` — never read from the store inside `body`.
@@ -83,6 +84,7 @@ struct SleepCardView: View {
     /// Injected by ContentView (→ RingSession.applyNapEdit). nil hides the nap edit/add affordance.
     var onNap: ((Date?, NapEdit.Window) async -> Bool)? = nil
     @State private var napTarget: NapTarget?
+    @AppStorage(PendingNapStore.revisionKey) private var pendingNapRevision = 0
     /// Completion time of the most recent successful sync/drain (from `ObservabilityStore`), used to
     /// tell "last night hasn't drained yet" from "you didn't sleep" (#148). A drain that lands AFTER
     /// this morning's wake yet stages no night ending today is a genuine miss; before that, the
@@ -142,10 +144,14 @@ struct SleepCardView: View {
         d.fetchLimit = Self.historyNights
         _storedSleep = Query(d)
 
-        // Naps that started today (#76).
-        let dayStart = Calendar.current.startOfDay(for: Date())
+        // Recent naps, filtered in the view to the night being shown (#76): yesterday afternoon
+        // through this morning, not only calendar-today (a morning review of last night was
+        // dropping yesterday's afternoon nap).
+        let lookback = Calendar.current.date(byAdding: .day, value: -2,
+                                             to: Calendar.current.startOfDay(for: Date()))
+            ?? Date().addingTimeInterval(-2 * 86_400)
         _todayNaps = Query(FetchDescriptor<StoredNap>(
-            predicate: #Predicate { $0.start >= dayStart },
+            predicate: #Predicate { $0.start >= lookback },
             sortBy: [SortDescriptor(\.start, order: .reverse)]))
 
         // Anchor the window to the start of the current hour so the descriptor stays stable across
@@ -1397,15 +1403,20 @@ struct SleepCardView: View {
 
     @ViewBuilder
     private func napsRow() -> some View {
+        let _ = pendingNapRevision   // refresh when the confirming list changes
+        let naps = visibleNaps
+        let pending = visiblePendingNaps
         if let onNap {
-            let totalMin = todayNaps.reduce(0) { $0 + $1.asleepMin }
+            let totalMin = naps.reduce(0) { $0 + $1.asleepMin }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Image(systemName: "sun.max.fill").font(.caption2).foregroundStyle(.yellow)
-                    Text("Naps today").font(.caption2).foregroundStyle(.secondary)
-                    if !todayNaps.isEmpty {
-                        Text("\(todayNaps.count)").font(.caption.weight(.semibold)).monospacedDigit()
-                        Text("· \(totalMin)m · est.").font(.caption2).foregroundStyle(.secondary)
+                    Text("Naps").font(.caption2).foregroundStyle(.secondary)
+                    if !naps.isEmpty || !pending.isEmpty {
+                        Text("\(naps.count + pending.count)").font(.caption.weight(.semibold)).monospacedDigit()
+                        if totalMin > 0 {
+                            Text("· \(totalMin)m · est.").font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
                     Spacer()
                     Button { napTarget = addNapTarget() } label: {
@@ -1413,9 +1424,8 @@ struct SleepCardView: View {
                     }
                     .buttonStyle(.plain).foregroundStyle(.tint)
                 }
-                ForEach(todayNaps, id: \.start) { nap in
+                ForEach(naps, id: \.start) { nap in
                     Button {
-                        // originalStart is the STABLE dedup key; the initial window is the effective one.
                         napTarget = NapTarget(originalStart: nap.start,
                                               initialStart: nap.effectiveStart, initialEnd: nap.effectiveEnd)
                     } label: {
@@ -1433,6 +1443,14 @@ struct SleepCardView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Edit nap, \(napTimeLabel(nap))")
                 }
+                ForEach(pending) { item in
+                    HStack(spacing: 6) {
+                        Text(pendingNapTimeLabel(item)).font(.caption2)
+                        Text("possible nap, confirming…").font(.caption2).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .accessibilityLabel("Possible nap, confirming, \(pendingNapTimeLabel(item))")
+                }
             }
             .padding(.top, 2)
             .sheet(item: $napTarget) { t in
@@ -1440,20 +1458,73 @@ struct SleepCardView: View {
                     originalStart: t.originalStart,
                     initialStart: t.initialStart, initialEnd: t.initialEnd,
                     night: nightInterval,
-                    otherNaps: todayNaps.filter { $0.start != t.originalStart }
+                    otherNaps: naps.filter { $0.start != t.originalStart }
                         .map { DateInterval(start: $0.start, end: max($0.end, $0.start.addingTimeInterval(1))) },
                     onSave: { originalStart, window in await onNap(originalStart, window) })
             }
-        } else if !todayNaps.isEmpty {
-            let totalMin = todayNaps.reduce(0) { $0 + $1.asleepMin }
-            HStack(spacing: 6) {
-                Image(systemName: "sun.max.fill").font(.caption2).foregroundStyle(.yellow)
-                Text("Naps today").font(.caption2).foregroundStyle(.secondary)
-                Text("\(todayNaps.count)").font(.caption.weight(.semibold)).monospacedDigit()
-                Text("· \(totalMin)m total · est.").font(.caption2).foregroundStyle(.secondary)
+        } else if !naps.isEmpty || !pending.isEmpty {
+            let totalMin = naps.reduce(0) { $0 + $1.asleepMin }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Image(systemName: "sun.max.fill").font(.caption2).foregroundStyle(.yellow)
+                    Text("Naps").font(.caption2).foregroundStyle(.secondary)
+                    Text("\(naps.count + pending.count)").font(.caption.weight(.semibold)).monospacedDigit()
+                    if totalMin > 0 {
+                        Text("· \(totalMin)m total · est.").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                ForEach(pending) { item in
+                    HStack(spacing: 6) {
+                        Text(pendingNapTimeLabel(item)).font(.caption2)
+                        Text("possible nap, confirming…").font(.caption2).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                }
             }
             .padding(.top, 2)
         }
+    }
+
+    /// Naps that belong on the night being viewed: previous afternoon through this morning.
+    /// Falls back to calendar today when no night is on the card yet.
+    var visibleNaps: [StoredNap] {
+        Self.naps(todayNaps, in: napDisplayInterval)
+    }
+
+    var visiblePendingNaps: [PendingNapStore.Item] {
+        let window = napDisplayInterval
+        let confirmed = visibleNaps
+        return PendingNapStore.load().filter { item in
+            window.contains(item.start)
+                && !confirmed.contains(where: { $0.effectiveStart < item.end && $0.effectiveEnd > item.start })
+        }
+    }
+
+    /// The nap display window for the night on the card, or calendar today if there is no night.
+    var napDisplayInterval: DateInterval {
+        Self.napDisplayInterval(nightInBedStart: latest?.inBedStart, nightWake: latest?.inBedEnd,
+                                now: Date())
+    }
+
+    /// Pure window used by the Sleep card (and its tests): naps from the noon before in-bed
+    /// through the noon after wake, or calendar today when no night is available.
+    static func napDisplayInterval(nightInBedStart: Date?, nightWake: Date?,
+                                   now: Date, calendar: Calendar = .current) -> DateInterval {
+        if let start = nightInBedStart, let wake = nightWake, wake >= start {
+            return SleepWindow.napDisplayInterval(inBedStart: start, wake: wake, calendar: calendar)
+        }
+        let day = calendar.startOfDay(for: now)
+        let next = calendar.date(byAdding: .day, value: 1, to: day) ?? now.addingTimeInterval(86_400)
+        return DateInterval(start: day, end: next)
+    }
+
+    static func naps(_ rows: [StoredNap], in window: DateInterval) -> [StoredNap] {
+        rows.filter { window.contains($0.effectiveStart) }
+            .sorted { $0.effectiveStart > $1.effectiveStart }
+    }
+
+    private func pendingNapTimeLabel(_ item: PendingNapStore.Item) -> String {
+        String(localized: "\(item.start.formatted(date: .omitted, time: .shortened))–\(item.end.formatted(date: .omitted, time: .shortened))")
     }
 
     /// Default window for a new nap — a 30-min block ending an hour ago (the user adjusts it).

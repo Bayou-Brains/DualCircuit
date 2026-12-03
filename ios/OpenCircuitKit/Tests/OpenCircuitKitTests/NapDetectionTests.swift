@@ -71,10 +71,20 @@ final class NapDetectionTests: XCTestCase {
     }
 
     func testRejectsOvernightBlock() {
-        // Same shape but at 02:00 — an overnight midpoint is night sleep, not a nap.
-        let (recs, epoch) = dayRecords(anchorHour: 2, activeEpochs: 8, stillEpochs: 24)
+        // A LONG block at 02:00 — an overnight midpoint of a ≥60 min block is night sleep, not a nap.
+        let (recs, epoch) = dayRecords(anchorHour: 2, activeEpochs: 8, stillEpochs: 36)
         let naps = NapDetection.naps(from: recs, mainSleep: nil, epoch: epoch)
-        XCTAssertTrue(naps.isEmpty, "overnight stillness is excluded from naps")
+        XCTAssertTrue(naps.isEmpty, "a long overnight stillness is excluded from naps")
+    }
+
+    func testShortEveningSleepIsANap() {
+        // 21:10–21:40 (30 min, midpoint after 21:00): too short to be a night, and previously
+        // dropped by the midpoint gate as "overnight" — must be a nap. Short active flanks so
+        // only this block can pass the 15-min nap floor.
+        let (recs, epoch) = dayRecords(anchorHour: 21, activeEpochs: 4, stillEpochs: 12)
+        let naps = NapDetection.naps(from: recs, mainSleep: nil, epoch: epoch)
+        XCTAssertEqual(naps.count, 1, "a short early-evening sleep is a nap, not a dropped night")
+        XCTAssertLessThan(naps[0].duration, ActivityPeriod.minSleepDuration)
     }
 
     func testExcludesOverlapWithMainSleep() {

@@ -137,11 +137,23 @@ extension LocalStore {
     /// (`helioStoredLeadInIsStale`).
     @discardableResult
     func saveHelioNight(_ night: HelioSleepSelection.Night, device: SyncDeviceID,
-                        replacingStoredCopy: Bool = false) throws -> SleepPersistOutcome {
-        let segments = night.segments
-        let window = night.window
+                        replacingStoredCopy: Bool = false,
+                        movementLevels: [Int] = [],
+                        activityMinutes: [ZeppActivityMinute] = []) throws -> SleepPersistOutcome {
+        var segments = night.segments
+        var window = night.window
+        // If both devices recorded this night, keep the earlier honest in-bed edge so a strap
+        // lead-in (or a ring bedtime) is not discarded when the other device's window starts later.
+        if let earlier = earlierHonestInBedStart(proposed: window.start, onset: SleepStaging.sleepWindow(segments)?.onset, end: window.end),
+           earlier < window.start {
+            window = DateInterval(start: earlier, end: window.end)
+            segments = Self.wideningInBed(segments, to: earlier)
+        }
         var extras = SleepNightExtras()
         extras.hypnogram = segments
+        let levels = !movementLevels.isEmpty ? movementLevels
+            : HelioMovement.levels(minutes: activityMinutes, in: window)
+        if !levels.isEmpty { extras.movementLevels = levels }
         let temperatures = helioTemperatures(in: window, device: device)
         // Decision 71i: judged over the night's in-bed spans, so a joined night's awake gap is no sleep.
         // Decision 74c: its sleep fragments' spans, never an awake run of the fill.
@@ -289,6 +301,44 @@ extension LocalStore {
             sortBy: [SortDescriptor(\.start)])
         return ((try? context.fetch(descriptor)) ?? []).map { TemperatureSample(time: $0.start, celsius: $0.value) }
     }
+
+
+    /// Push the first in-bed envelope (and a leading awake segment) back to `bedStart` without
+    /// moving sleep onset or wake.
+    static func wideningInBed(_ segments: [SleepSegment], to bedStart: Date) -> [SleepSegment] {
+        guard let onset = SleepStaging.sleepWindow(segments)?.onset,
+              let idx = segments.firstIndex(where: { $0.stage == .inBed && $0.start <= onset && onset < $0.end }),
+              bedStart < segments[idx].start else { return segments }
+        var out = segments
+        let oldStart = out[idx].start
+        out[idx] = SleepSegment(start: bedStart, end: out[idx].end, stage: .inBed)
+        if let awakeIdx = out.firstIndex(where: { $0.stage == .awake && $0.start < onset && $0.end <= onset }) {
+            out[awakeIdx] = SleepSegment(start: min(out[awakeIdx].start, bedStart), end: out[awakeIdx].end, stage: .awake)
+        } else {
+            out.append(SleepSegment(start: bedStart, end: oldStart < onset ? oldStart : onset, stage: .awake))
+        }
+        return out.sorted { $0.start < $1.start }
+    }
+
+    /// The earlier of `proposed` and any overlapping stored night's in-bed start, so long as that
+    /// start is not after sleep onset (when known) and still precedes the night's end. Used when
+    /// both devices were worn: keep the earlier honest bedtime rather than the later device's.
+    func earlierHonestInBedStart(proposed: Date, onset: Date?, end: Date) -> Date? {
+        let lo = Calendar.current.date(byAdding: .day, value: -1, to: proposed) ?? proposed.addingTimeInterval(-86_400)
+        let hi = Calendar.current.date(byAdding: .day, value: 1, to: end) ?? end.addingTimeInterval(86_400)
+        let rows = (try? context.fetch(FetchDescriptor<StoredSleepSummary>(
+            predicate: #Predicate { $0.night >= lo && $0.night <= hi }))) ?? []
+        let starts = rows.compactMap { row -> Date? in
+            guard row.inBedEnd > row.inBedStart,
+                  row.inBedStart < end, row.inBedEnd > proposed else { return nil }
+            return row.inBedStart
+        }
+        let earliest = ([proposed] + starts).min()
+        guard let earliest, earliest < proposed, earliest < end else { return nil }
+        if let onset, earliest > onset { return nil }
+        return earliest
+    }
+
 }
 
 // MARK: - The sink
@@ -680,7 +730,8 @@ final class HelioStoreSink: HelioHistorySink {
             // incoming copy with the same sleep window and a later lead-in start replaces it, so the
             // lead-in stops at the nap (77c). A written night is left as 77f leaves it: no rewrite path.
             let replacing = extending == nil && store.helioReplacesStoredCopy(with: night, sleep: filled)
-            let outcome = try store.saveHelioNight(night, device: timeline, replacingStoredCopy: replacing)
+            let outcome = try store.saveHelioNight(night, device: timeline, replacingStoredCopy: replacing,
+                                                   activityMinutes: activity)
             // Keyed by the stitched sleep's own window (what `storeNaps` looks up), never the lead-in's.
             nightOutcomes[staged.window] = outcome
             if outcome == .inserted || outcome == .updated { storedNights.append(night) }
@@ -926,7 +977,7 @@ final class HelioStoreSink: HelioHistorySink {
         // Re-save the nights now that their skin temperatures are stored (temperature is fetched
         // after sleep sessions): the same staging, so the summary is updated in place.
         for night in storedNights {
-            _ = try? store.saveHelioNight(night, device: timeline)
+            _ = try? store.saveHelioNight(night, device: timeline, activityMinutes: activity)
         }
         // #246 / decision 48: score any strap night still stored without one — a merge that kept the
         // stored night never reaches `applyExtras`, and builds 59-62 stored every night unscored.

@@ -428,17 +428,29 @@ final class HelioNapRuleTests: XCTestCase {
         XCTAssertTrue(split.naps.isEmpty && split.mainSleeps.isEmpty)
     }
 
-    /// §21.5 step 4 and the settle time: under 20 min is never a nap; 20 min is. A nap is judged only
-    /// once 60 min have passed since it ended, so a later session can still stitch it into a night.
+    /// §21.5 step 4 and the settle time: under 15 min is never a nap; 15 min is (aligned with the
+    /// ring). A nap is judged only once 60 min have passed since it ended, so a later session can
+    /// still stitch it into a night.
     func testShortAndUnsettledSleepsAreNotNapsYet() {
+        let twelve = sleep(at(9), at(9).addingTimeInterval(12 * 60))
+        let fifteen = sleep(at(11), at(11).addingTimeInterval(15 * 60))
         let twentyMinutes = sleep(at(13), at(13).addingTimeInterval(20 * 60))
-        // The short sleep sits over an hour from every other one, so stitching never joins it to a neighbour.
-        let split = naps([sleep(-1, 7), sleep(10, 10.25), twentyMinutes, sleep(15, 16)], now: 16.5)
-        XCTAssertEqual(split.tooShort.map(\.window), [span(10, 10.25)])
-        XCTAssertEqual(split.naps.map(\.window), [twentyMinutes.window])
+        // The short sleeps sit over an hour from every other one, so stitching never joins them.
+        let split = naps([sleep(-1, 7), twelve, fifteen, twentyMinutes, sleep(15, 16)], now: 16.5)
+        XCTAssertEqual(split.tooShort.map(\.window), [twelve.window])
+        XCTAssertEqual(Set(split.naps.map(\.window)), [fifteen.window, twentyMinutes.window])
         XCTAssertEqual(split.unsettled.map(\.window), [span(15, 16)])
         XCTAssertEqual(naps([sleep(-1, 7), sleep(15, 16)], now: 17).naps.map(\.window), [span(15, 16)],
                        "60 min after it ended, it is a nap")
+    }
+
+    /// A 25-minute early-morning sleep overlaps 00:00–08:00, but it is too short to be a night,
+    /// so it is a nap once it has settled (not the day's provisional main sleep).
+    func testAShortMorningSleepIsANapNotTheProvisionalNight() {
+        let morning = sleep(6, 6 + 25.0 / 60.0)
+        let split = naps([morning], now: 8)
+        XCTAssertTrue(split.mainSleeps.isEmpty, "a short morning sleep is not the night")
+        XCTAssertEqual(split.naps.map(\.window), [morning.window])
     }
 
     /// Every sleep lands in exactly one bucket, and the main sleeps are never naps. 08:30–08:36 is an

@@ -112,11 +112,37 @@ final class BedtimeWidenTests: XCTestCase {
         XCTAssertEqual(inBedStart(on), onset(on), "no pre-onset epochs → never fabricate a latency")
     }
 
-    func testFlatFloorLeadInIsNoOp() {
-        // Pre-onset epochs exist but HR is already at the sleeping floor (no awake evidence). Widening
-        // here would manufacture awake time, so it must be a no-op.
-        let on = SleepStaging.classify(from: night(leadHR: 52), tuning: tuning(reach: 40))
-        XCTAssertEqual(inBedStart(on), onset(on), "flat-floor pre-onset HR → no awake evidence → no widen")
+    func testCalmStillLeadInWidens() {
+        // Pre-onset worn still epochs at the sleeping floor are calm time in bed — bedtime must
+        // open before onset (elevated HR is no longer required).
+        var recs: [BulkRecord] = []
+        var c: UInt32 = 100_000
+        for _ in 0..<12 { recs.append(srec(c, hr: 52)); c += step }
+        c += step * 8   // gap so the still lead-in is not itself staged as sleep
+        for _ in 0..<120 { recs.append(srec(c, hr: 52)); c += step }
+        let on = SleepStaging.classify(from: recs, tuning: tuning(reach: 48))
+        guard let bed = inBedStart(on), let sleep = onset(on) else { return XCTFail("no segments") }
+        XCTAssertLessThan(bed, sleep, "calm still in-bed must widen bedtime before onset")
+        XCTAssertGreaterThan(SleepStaging.summary(on).awake, 0)
+        XCTAssertLessThan(SleepStaging.summary(on).efficiency, 1.0)
+        XCTAssertEqual(onset(on), onset(SleepStaging.classify(from: recs, tuning: tuning(reach: 0))),
+                       "onset unchanged")
+    }
+
+    func testDeskLevelHRIsNotWalked() {
+        // A worn stretch well above the desk ceiling is up-and-about, not in bed.
+        var recs: [BulkRecord] = []
+        var c: UInt32 = 100_000
+        for _ in 0..<12 { recs.append(mrec(c, hr: 110)); c += step }
+        for _ in 0..<3 { recs.append(srec(c, hr: 53)); c += step }
+        c += step * 3
+        for _ in 0..<120 { recs.append(srec(c, hr: 52)); c += step }
+        let on = SleepStaging.classify(from: recs, tuning: tuning(reach: 48))
+        guard let bed = inBedStart(on), let sleep = onset(on),
+              let deskStart = recs.first?.date() else { return XCTFail("no segments") }
+        // May widen over the short still settle, but must not reach the 110 bpm desk stretch.
+        XCTAssertGreaterThan(bed, deskStart, "desk-level HR must stop the bedtime walk")
+        XCTAssertEqual(onset(on), sleep)
     }
 
     func testReachBoundsHowFarBack() {
@@ -132,8 +158,9 @@ final class BedtimeWidenTests: XCTestCase {
 
     func testStillButAwakeLeadInIsUntouched() {
         // A 07-11-style night: the awake lead-in is STILL (motion 1) so it joins the motion block, and
-        // the existing HR gate already marks it pre-onset awake (windowStart > block.start). The widen's
-        // fast-onset guard must skip it entirely — identical output at reach 0 and 40.
+        // the existing HR gate already marks it pre-onset awake (windowStart > block.start). The widen
+        // must not double-count it — identical output at reach 0 and 40, because bedtime is already
+        // the first worn epoch.
         var recs: [BulkRecord] = []
         var c: UInt32 = 100_000
         for _ in 0..<8 { recs.append(srec(c, hr: 72)); c += step }   // still-but-awake, in-block

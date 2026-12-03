@@ -48,31 +48,48 @@ final class SleepDetailMetricsTests: XCTestCase {
         XCTAssertNil(byStage[.inBed], "inBed excluded so stages don't double-count")
     }
 
-    /// Regression for the "all-orange" bug: a CONSTANT motion run is the ring's still/placeholder
-    /// filler at ANY level — Gen-2 `01`, Gen-3 `0f`(=15), a drifted idle — and must read `.still`,
-    /// never `.active`. The old `$1 == 1` baseline read `0f`×5 as 75 → `.active` on every sleep epoch.
-    func testConstantRunsAreStillAtAnyLevel() {
-        var c: UInt32 = 0
-        var recs: [BulkRecord] = []
-        for v: UInt8 in [1, 15, 20, 39] { recs.append(rec(c, hr: 55, motion: v)); c += step }
-        let m = SleepDetailMetrics.movement(records: recs)
-        XCTAssertEqual(m.map(\.level), [.still, .still, .still, .still])
-        XCTAssertTrue(m.allSatisfy { $0.magnitude == 0 }, "a constant run has zero intra-epoch energy")
+    /// Regression for the "all-orange" bug: a WHOLE night at one CONSTANT filler — Gen-2 `01`,
+    /// Gen-3 `0f`(=15), a drifted idle — must read `.still`, never `.active`. Energy is now above
+    /// the night's rolling floor, so a flat night at any level still has energy 0.
+    func testConstantNightAtAnyLevelIsStill() {
+        for v: UInt8 in [1, 15, 20, 39] {
+            var c: UInt32 = 0
+            var recs: [BulkRecord] = []
+            for _ in 0..<12 { recs.append(rec(c, hr: 55, motion: v)); c += step }
+            let m = SleepDetailMetrics.movement(records: recs)
+            XCTAssertTrue(m.allSatisfy { $0.level == .still }, "constant \(v) night must be still")
+            XCTAssertTrue(m.allSatisfy { $0.magnitude == 0 }, "flat night has zero energy above its floor")
+        }
     }
 
-    /// Movement = how far the 5 sub-samples rise above the epoch's OWN minimum (intra-epoch
-    /// variation), not the raw sum. Explicit cut for determinism.
+    /// A posture change held for a whole 2.5-min epoch is a constant intra-epoch run (old energy 0)
+    /// but sits above the night's rolling floor and must show as Light, not Still.
+    func testConstantPostureShiftIsLight() {
+        var c: UInt32 = 0
+        var recs: [BulkRecord] = []
+        for _ in 0..<8 { recs.append(rec(c, hr: 55, motion: 1)); c += step }    // still floor
+        recs.append(rec(c, hr: 55, motion: 8))                                  // new posture, constant
+        let m = SleepDetailMetrics.movement(records: recs, activeThreshold: 100)
+        XCTAssertEqual(m.dropLast().map(\.level), Array(repeating: .still, count: 8))
+        XCTAssertEqual(m.last?.level, .light, "level shift vs the night floor is restlessness, not still")
+        XCTAssertGreaterThan(m.last?.magnitude ?? 0, 0)
+    }
+
+    /// Movement = energy above the night's rolling floor. Explicit cut for determinism.
     func testMovementLevels() {
         var c: UInt32 = 0
-        let still  = rec(c, hr: 55, motionBytes: [1, 1, 1, 1, 1]);      c += step  // no variation → still
-        let light  = rec(c, hr: 55, motionBytes: [1, 1, 1, 4, 1]);      c += step  // energy 3
-        let active = rec(c, hr: 55, motionBytes: [10, 40, 15, 50, 20])             // energy 85
+        var recs: [BulkRecord] = []
+        for _ in 0..<6 { recs.append(rec(c, hr: 55, motionBytes: [1, 1, 1, 1, 1])); c += step }
+        recs.append(rec(c, hr: 55, motionBytes: [1, 1, 1, 4, 1])); c += step
+        recs.append(rec(c, hr: 55, motionBytes: [10, 40, 15, 50, 20]))
 
-        let m = SleepDetailMetrics.movement(records: [still, light, active], activeThreshold: 20)
-        XCTAssertEqual(m.map(\.level), [.still, .light, .active])
+        let m = SleepDetailMetrics.movement(records: recs, activeThreshold: 20)
+        XCTAssertEqual(m.prefix(6).map(\.level), Array(repeating: .still, count: 6))
+        XCTAssertEqual(m[6].level, .light)
+        XCTAssertEqual(m[7].level, .active)
         XCTAssertEqual(m[0].magnitude, 0)
-        XCTAssertEqual(m[1].magnitude, 3)
-        XCTAssertEqual(m[2].magnitude, 85)
+        XCTAssertGreaterThan(m[6].magnitude, 0)
+        XCTAssertGreaterThanOrEqual(m[7].magnitude, 20)
     }
 
     /// With no explicit threshold the light/active split is the 80th percentile of the night's OWN
@@ -80,12 +97,17 @@ final class SleepDetailMetricsTests: XCTestCase {
     func testDerivedActiveCutUsesNightDistribution() {
         var c: UInt32 = 0
         var recs: [BulkRecord] = []
-        // energies 2, 4, 6, 8, 80 ; idx = round(4×0.8) = 3 → cut = 8 ; ≥8 → active
+        // Build a still floor first so later spikes are energy above that floor.
+        for _ in 0..<6 { recs.append(rec(c, hr: 55, motion: 1)); c += step }
+        // Positive energies grow; the 80th percentile of moving epochs is Active.
         for a: [UInt8] in [[1,3,1,1,1], [1,5,1,1,1], [1,7,1,1,1], [1,9,1,1,1], [1,81,1,1,1]] {
             recs.append(rec(c, hr: 55, motionBytes: a)); c += step
         }
         let m = SleepDetailMetrics.movement(records: recs)
-        XCTAssertEqual(m.map(\.level), [.light, .light, .light, .active, .active])
+        let moving = m.suffix(5).map(\.level)
+        XCTAssertEqual(moving.first, .light)
+        XCTAssertEqual(moving.last, .active)
+        XCTAssertTrue(m.prefix(6).allSatisfy { $0.level == .still })
     }
 
     func testMovementSummaryCounts() {

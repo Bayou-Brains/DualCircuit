@@ -2299,7 +2299,18 @@ final class RingSession: NSObject {
     static func persistNaps(archive: [BulkRecord], drained: [BulkRecord],
                             temperatures: [TemperatureSample], store: LocalStore) {
         let input = NapDetection.ringNapInput(archive: archive, drained: drained)
-        let naps = NapDetection.ringNaps(from: input, temperatures: temperatures)
+        let verdicts = NapDetection.ringNapVerdicts(from: input, temperatures: temperatures)
+        let naps = verdicts.compactMap { if case .confirmed(let n) = $0 { return n }; return nil }
+        let pending = verdicts.compactMap { if case .pending(let n) = $0 { return n }; return nil }
+        PendingNapStore.save(pending.map {
+            PendingNapStore.Item(start: $0.start, end: $0.end,
+                                 asleepMin: Int(($0.asleep / 60).rounded()))
+        })
+        if !pending.isEmpty {
+            ObservabilityStore().recordMetricEvent(
+                source: "nap-pending",
+                detail: "count=\(pending.count)")
+        }
         for nap in naps {
             // Don't re-add a detected nap that overlaps a MANUAL nap (user-added/edited): the manual
             // one is authoritative and may sit at a different start key, so saveNap's same-start

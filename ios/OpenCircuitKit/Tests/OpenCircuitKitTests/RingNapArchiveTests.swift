@@ -151,17 +151,24 @@ final class RingNapArchiveTests: XCTestCase {
         XCTAssertEqual(unguarded.count, 1, "unguarded, the 22:00 pass sees a ~3 h daytime-midpoint 'nap'")
     }
 
-    /// A daytime nap still in progress is judged only once an hour of non-sleep records follows it.
-    func testANapInProgressIsJudgedOnlyAfterAnHourOfNonSleepRecords() {
+    /// A clearly-daytime nap is confirmed 15 minutes after it ends (not a full hour). Until then
+    /// it is pending, never confirmed. Evening sleep is covered by the test above.
+    func testADaytimeNapIsConfirmedAfterEarlySettle() {
         // 13:00 → 14:10 asleep, then awake until 16:30.
         let (records, epoch) = timeline(from: 12, [(.awake, 60), (.asleep, 70), (.awake, 140)])
-        for h in stride(from: 13.5, through: 15.1, by: 1 / 6.0) {
-            XCTAssertEqual(NapDetection.ringNaps(from: pass(records, epoch: epoch, at: h), epoch: epoch), [],
-                           "pass at \(h) h: still open")
+        for h in stride(from: 13.5, through: 14.2, by: 1 / 6.0) {
+            let input = pass(records, epoch: epoch, at: h)
+            XCTAssertEqual(NapDetection.ringNaps(from: input, epoch: epoch), [],
+                           "pass at \(h) h: not confirmed yet")
         }
-        for h in stride(from: 15 + 15 / 60.0, through: 16.5, by: 1 / 6.0) {
+        // Just after the nap ends, before the 15-min settle: pending, not confirmed.
+        let justEnded = pass(records, epoch: epoch, at: 14 + 12 / 60.0)
+        XCTAssertEqual(NapDetection.ringNaps(from: justEnded, epoch: epoch), [])
+        XCTAssertEqual(NapDetection.pendingRingNaps(from: justEnded, epoch: epoch).count, 1,
+                       "a just-ended daytime nap is shown as confirming")
+        for h in stride(from: 14 + 26 / 60.0, through: 16.5, by: 1 / 6.0) {
             assertStarts(NapDetection.ringNaps(from: pass(records, epoch: epoch, at: h), epoch: epoch), [13],
-                         "pass at \(h) h: closed")
+                         "pass at \(h) h: confirmed")
         }
     }
 

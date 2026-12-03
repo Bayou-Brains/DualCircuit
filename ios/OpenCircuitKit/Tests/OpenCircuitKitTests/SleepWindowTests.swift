@@ -162,4 +162,23 @@ final class SleepWindowTests: XCTestCase {
             onsets: [date("2026-06-15T00:30:00Z")], wakes: [date("2026-06-15T09:30:00Z")],
             nightEndingNear: ref, calendar: utc), "one night is not enough to trust a window")
     }
+
+
+    // MARK: Nap display window (Sleep card, not calendar today)
+
+    func testNapWindowIsNoonBeforeBedToNoonAfterWake() {
+        let bed = date("2026-06-15T22:00:00Z")
+        let wake = date("2026-06-16T07:00:00Z")
+        let w = SleepWindow.napDisplayInterval(inBedStart: bed, wake: wake, calendar: utc)
+        XCTAssertEqual(w.start, date("2026-06-15T12:00:00Z"))
+        XCTAssertEqual(w.end, date("2026-06-16T12:00:00Z"))
+    }
+
+    func testNapWindowAfterMidnightBedtimeStillIncludesPreviousAfternoon() {
+        let bed = date("2026-06-16T01:00:00Z")
+        let wake = date("2026-06-16T09:00:00Z")
+        let w = SleepWindow.napDisplayInterval(inBedStart: bed, wake: wake, calendar: utc)
+        XCTAssertEqual(w.start, date("2026-06-15T12:00:00Z"), "yesterday afternoon is on last night's card")
+        XCTAssertEqual(w.end, date("2026-06-16T12:00:00Z"), "this morning's nap is on last night's card")
+    }
 }

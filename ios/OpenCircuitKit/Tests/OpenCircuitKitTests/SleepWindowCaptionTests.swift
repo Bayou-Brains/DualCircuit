@@ -57,13 +57,14 @@ final class SleepWindowCaptionTests: XCTestCase {
     func testContiguousNightRendersTheRangeAndTheLatency() {
         let text = line(onset: at(0, 24), wake: at(8, 49), inBedStart: at(0, 3),
                         inBed: 8 * 3600 + 30 * 60)
-        XCTAssertEqual(text, "Asleep 12:24 AM–8:49 AM · 21m to fall asleep")
+        XCTAssertEqual(text, "In bed 12:03 AM · Asleep 12:24 AM–8:49 AM · 21m to fall asleep")
     }
 
     func testContiguousNightWithoutMeasurableLatencyRendersTheRangeAlone() {
         let text = line(onset: at(0, 24), wake: at(8, 49), inBedStart: at(0, 24),
                         inBed: 8 * 3600 + 30 * 60)
-        XCTAssertEqual(text, "Asleep 12:24 AM–8:49 AM")
+        XCTAssertEqual(text,
+                       "In bed 12:24 AM · Asleep 12:24 AM–8:49 AM · time in bed before sleep wasn’t measured")
     }
 
     /// A span inside the 15 % slack is rounding and trimmed awake tail, not a hole.

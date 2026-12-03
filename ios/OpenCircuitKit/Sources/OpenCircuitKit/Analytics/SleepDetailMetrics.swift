@@ -42,7 +42,7 @@ public enum SleepDetailMetrics {
 
     // MARK: - Movement timeline (2.5-min, 3 levels)
 
-    /// Three intensity levels for one 2.5-min epoch, from the `[10:15]` motion counts.
+    /// Three intensity levels for one 2.5-min epoch, from motion energy above the night's rolling floor.
     public enum MovementLevel: Int, Equatable, Sendable, CaseIterable {
         case still = 0    // baseline only — no movement
         case light = 1    // some movement
@@ -66,9 +66,15 @@ public enum SleepDetailMetrics {
         }
     }
 
+    /// Least energy above the night's rolling floor that still paints `.light`. A one-bin turn that
+    /// only just clears the floor is restlessness, not still, and is NOT gated on `awakeMotion`
+    /// (that threshold stays a WASO / staging concern). Production uses this; tests may pass
+    /// `activeThreshold` without changing this floor.
+    public static let displayMotionFloor = 1
+
     /// Per-epoch movement levels across the records, optionally scoped to a window. One entry
     /// per 0x4c record (≈ every 2.5 min). Idle/unworn epochs read as `.still`.
-    /// `activeThreshold`: optional absolute cut on the intra-epoch energy for `.active`. Pass `nil`
+    /// `activeThreshold`: optional absolute cut on the energy-above-floor for `.active`. Pass `nil`
     /// (the default) to derive the cut from the night's own movement distribution — production always
     /// does, so there is no hardcoded motion baseline; an explicit value is for deterministic tests.
     public static func movement(records: [BulkRecord],
@@ -80,27 +86,39 @@ public enum SleepDetailMetrics {
             .sorted { $0.counter < $1.counter }
             .filter { r in window.map { $0.contains(r.date(epoch: epoch)) } ?? true }
         let source = BulkSleep.motionSource(scoped, policy: motionPolicy)
-        let mags = scoped.map { record -> Int in
+        let raw = scoped.map { record -> Int in
             switch source {
-            case .primary: return epochMotionEnergy(record)
+            case .primary: return Int(record.motion.reduce(0) { $0 + Int($1) })
             case .intensityTail: return record.motionIntensityTail.reduce(0) { $0 + Int($1) }
             case .activityMagnitudes: return record.activityMagnitudes.reduce(0, +)
             }
         }
+        let times = scoped.map { $0.date(epoch: epoch) }
+        let floor = ActivityPeriod.rollingLowPercentile(raw.map(Float.init), times: times,
+                        windowSeconds: ActivityPeriod.motionFloorWindowSecondsStaging,
+                        percentile: ActivityPeriod.motionFloorPercentile)
+        // Energy above the NIGHT's rolling still floor, not the epoch's own minimum. A posture
+        // change held for the whole 2.5 min is a constant intra-epoch run (old energy 0 → Still)
+        // but sits above the floor and must show as Light. A whole night at one constant filler
+        // (Gen-2 `01`, Gen-3 `0f`) has energy 0 and stays Still — the all-orange bug stays fixed.
+        let mags = zip(raw, floor).map { max(0, $0 - Int($1.rounded(.down))) }
         let cut = activeThreshold ?? derivedActiveCut(mags)
         return zip(scoped, mags).map { r, mag in
-            let level: MovementLevel = mag == 0 ? .still : (mag >= cut ? .active : .light)
+            let level: MovementLevel
+            if mag < displayMotionFloor {
+                level = .still
+            } else if mag >= cut {
+                level = .active
+            } else {
+                level = .light
+            }
             return MovementEpoch(time: r.date(epoch: epoch), level: level, magnitude: mag)
         }
     }
 
-    /// Intra-epoch movement energy: how far the five 30-s sub-samples rise above the epoch's OWN
-    /// minimum. A constant run — the ring's still/placeholder filler at ANY device level (Gen-2 `01`,
-    /// Gen-3 `0f`=15, or a drifted idle; see `BulkRecord.motionIsPlaceholder`) — has zero deviation →
-    /// `0` (still). Real motion, whose counts always vary sample-to-sample, rises above its floor.
-    /// This replaces the old `$1 == 1` absolute baseline, which read a Gen-3 `0f`=15 placeholder as
-    /// maximal motion (5×15 = 75 > 15) and painted every core-sleep epoch `.active` — the "all-orange"
-    /// bug. No device-specific baseline constant: the floor is the epoch's own minimum.
+    /// Intra-epoch variation: how far the five 30-s sub-samples rise above the epoch's OWN
+    /// minimum. Kept for tests and diagnostics; the movement chart uses energy above the night's
+    /// rolling floor instead, so a constant-posture level shift is visible.
     static func epochMotionEnergy(_ r: BulkRecord) -> Int {
         let m = r.motion
         guard let base = m.min() else { return 0 }

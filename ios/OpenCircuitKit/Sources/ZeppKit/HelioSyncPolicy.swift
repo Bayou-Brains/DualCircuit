@@ -604,8 +604,10 @@ public enum HelioSleepSelection {
 
     // MARK: Naps (#231, ZEPP_PROTOCOL.md §21.5)
 
-    /// §21.1 / §21.5 step 4: Amazfit doesn't record sleep shorter than this, so it is never a nap.
-    public static let minNapLength: TimeInterval = 20 * 60
+    /// §21.1 / §21.5 step 4: Amazfit's documented floor is 20 min; DualCircuit aligns this with
+    /// the ring's 15-minute nap floor so a short strap-marked (kind `0x78`) sleep is not dropped.
+    /// Naps are never invented — only sleeps the strap already marked as sleep are judged.
+    public static let minNapLength: TimeInterval = 15 * 60
 
     /// §21.5 step 3: a sleep more than this from the main sleep is a nap; one this close or closer
     /// belongs to the main sleep. The same 60 minutes as `stitchGap`, so a sleep `stitch` keeps apart
@@ -668,6 +670,10 @@ public enum HelioSleepSelection {
         // Step 2: the provisional main sleep of each main-sleep window no known main sleep covers.
         var longestByWindow: [Date: (index: Int, window: DateInterval)] = [:]
         for (index, sleep) in stitchedSleeps.enumerated() {
+            // A short morning sleep must not become the provisional main night of a 00:00–08:00
+            // window just because no night is stored yet — that hid early-morning naps. Only a
+            // block long enough to be a night can take that role.
+            guard sleep.window.duration >= ActivityPeriod.minSleepDuration else { continue }
             for window in mainSleepWindows(touching: sleep, hours: mainSleepHours)
             where overlaps(window, sleep.window) && !known.contains(where: { overlaps($0, window) }) {
                 if let best = longestByWindow[window.start],

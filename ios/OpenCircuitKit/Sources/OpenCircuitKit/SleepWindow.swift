@@ -207,4 +207,41 @@ public enum SleepWindow {
         let effectiveStart = min(start, safeEnd.addingTimeInterval(-presumedTruncatedNightSpan))
         return asObserved || isOvernightBlock(start: effectiveStart, end: safeEnd, calendar: calendar)
     }
+
+
+    // MARK: - Naps shown against a night (not calendar "today")
+
+    /// The window of naps that belong on a night's Sleep card: from the local noon strictly
+    /// before in-bed (the previous afternoon) through the first local noon at or after wake
+    /// (this morning). A late bedtime after midnight still includes yesterday afternoon; a
+    /// morning nap after wake still appears on last night's card.
+    public static func napDisplayInterval(inBedStart: Date, wake: Date,
+                                          calendar: Calendar = .current) -> DateInterval {
+        let noonBefore = lastNoon(before: inBedStart, calendar: calendar)
+        let noonAfter = firstNoon(atOrAfter: max(wake, inBedStart), calendar: calendar)
+        return DateInterval(start: noonBefore, end: max(noonAfter, noonBefore.addingTimeInterval(60)))
+    }
+
+    /// Local noon strictly before `date`.
+    public static func lastNoon(before date: Date, calendar: Calendar = .current) -> Date {
+        let start = calendar.startOfDay(for: date)
+        if let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: start), noon < date {
+            return noon
+        }
+        let previous = calendar.date(byAdding: .day, value: -1, to: start) ?? start.addingTimeInterval(-86_400)
+        return calendar.date(bySettingHour: 12, minute: 0, second: 0, of: previous)
+            ?? previous.addingTimeInterval(12 * 3600)
+    }
+
+    /// The first local noon at or after `date`.
+    public static func firstNoon(atOrAfter date: Date, calendar: Calendar = .current) -> Date {
+        let start = calendar.startOfDay(for: date)
+        if let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: start), noon >= date {
+            return noon
+        }
+        let next = calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
+        return calendar.date(bySettingHour: 12, minute: 0, second: 0, of: next)
+            ?? next.addingTimeInterval(12 * 3600)
+    }
+
 }

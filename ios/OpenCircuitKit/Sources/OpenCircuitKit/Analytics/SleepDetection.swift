@@ -76,7 +76,7 @@ public struct ActivityPeriod: Equatable, Sendable {
 
     // Thresholds (from openwhoop, "notebook analysis").
     static let activityChangeThreshold: TimeInterval = 15 * 60
-    static let minSleepDuration: TimeInterval = 60 * 60
+    public static let minSleepDuration: TimeInterval = 60 * 60
     public static let maxSleepPause: TimeInterval = 60 * 60
     static let gravityStillThreshold: Float = 0.01     // g
     static let gravityWindowMinutes = 15
