@@ -7936,6 +7936,22 @@
         }
       }
     },
+    "Battery unknown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akkustand unbekannt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batería desconocida"
+          }
+        }
+      }
+    },
     "Battery, key, settings, Find My Strap, alarms" : {
       "localizations" : {
         "de" : {
@@ -8369,6 +8385,22 @@
         }
       }
     },
+    "Both" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beide"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ambos"
+          }
+        }
+      }
+    },
     "Both use Edwards' training impulse (TRIMP): minutes in each heart-rate zone times the zone number (1 to 5). Training load is that sum for one workout. Strain sums it over the day using heart-rate-reserve zones and puts it on a 0–21 scale (OpenCircuit's own scaling)." : {
       "localizations" : {
         "de" : {
@@ -8573,6 +8605,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Creando tu valor de referencia"
+          }
+        }
+      }
+    },
+    "Busy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beschäftigt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocupado"
           }
         }
       }
@@ -16761,6 +16809,22 @@
         }
       }
     },
+    "Last updated" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuletzt aktualisiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última actualización"
+          }
+        }
+      }
+    },
     "Last used" : {
       "localizations" : {
         "de" : {
@@ -21176,6 +21240,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No disponible en este modelo"
+          }
+        }
+      }
+    },
+    "Not paired" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht gekoppelt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No vinculado"
           }
         }
       }
@@ -25913,6 +25993,22 @@
         }
       }
     },
+    "Ring" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anillo"
+          }
+        }
+      }
+    },
     "Ring actions" : {
       "localizations" : {
         "de" : {
@@ -30155,6 +30251,22 @@
         }
       }
     },
+    "Strap" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Armband"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Banda"
+          }
+        }
+      }
+    },
     "Strap busy" : {
       "localizations" : {
         "de" : {
@@ -30764,6 +30876,22 @@
         }
       }
     },
+    "Sync" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizar"
+          }
+        }
+      }
+    },
     "Sync activity (%lld)" : {
       "localizations" : {
         "de" : {
@@ -30792,6 +30920,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sincronizar al terminar el modo Dormir"
+          }
+        }
+      }
+    },
+    "Sync both" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beide synchronisieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizar ambos"
           }
         }
       }
@@ -30888,6 +31032,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sincronizar ahora"
+          }
+        }
+      }
+    },
+    "Sync ring" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring synchronisieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizar anillo"
+          }
+        }
+      }
+    },
+    "Sync strap" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Armband synchronisieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizar banda"
           }
         }
       }
@@ -32480,6 +32656,22 @@
         }
       }
     },
+    "The ring wasn't ready, so it was skipped." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Ring war nicht bereit und wurde übersprungen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El anillo no estaba listo, así que se omitió."
+          }
+        }
+      }
+    },
     "The ring’s latest night began while the Helio Strap was your chosen device, so it’s the strap’s night. The ring’s reading of it isn’t saved or sent to Apple Health, and no strap night is stored for it." : {
       "localizations" : {
         "de" : {
@@ -32988,6 +33180,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La banda vibra hasta un minuto; tócala para detenerla. Las horas son la hora local de la banda."
+          }
+        }
+      }
+    },
+    "The strap wasn't ready, so it was skipped." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Armband war nicht bereit und wurde übersprungen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La banda no estaba lista, así que se omitió."
           }
         }
       }
@@ -37973,6 +38181,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La temperatura de la piel de tu dispositivo para cada noche. La temperatura de la piel es más baja que la temperatura corporal central; lo que importa es el cambio respecto a lo habitual."
+          }
+        }
+      }
+    },
+    "YOUR DEVICES" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DEINE GERÄTE"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TUS DISPOSITIVOS"
           }
         }
       }

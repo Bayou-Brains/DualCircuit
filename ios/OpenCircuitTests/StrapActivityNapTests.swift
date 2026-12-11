@@ -297,12 +297,13 @@ final class StrapActivityNapTests: XCTestCase {
 
     // MARK: 76b: what is no nap
 
-    /// Under 20 minutes of sleep minutes is no block, so no nap and nothing counted.
-    func testABlockUnderTwentyMinutesIsNoNap() throws {
+    /// Under 15 minutes of sleep minutes (the floor shared with the ring) is no block, so no nap and
+    /// nothing counted.
+    func testABlockUnderFifteenMinutesIsNoNap() throws {
         try inFixedZone {
             ownership.install(.strapOwnsAllTime)
             let store = try makeStore()
-            let result = try sync(activity: day(asleep: [(13, 13.25)], until: 15), at: 15, store: store)
+            let result = try sync(activity: day(asleep: [(13, 13.2)], until: 15), at: 15, store: store)
             XCTAssertEqual(try napWindows(store), [])
             XCTAssertEqual(result.sleepRound?.activityBlocksAlone, 0)
         }

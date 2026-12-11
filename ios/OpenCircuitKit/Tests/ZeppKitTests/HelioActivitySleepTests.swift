@@ -89,10 +89,11 @@ final class HelioActivitySleepTests: XCTestCase {
         XCTAssertEqual(missing.map(\.window), [span(1740, 1770), span(1776, 1806)], "missing minutes count as non-sleep")
     }
 
-    /// A run under 20 minutes (first sleep minute to last + 1) is no block; 20 minutes is.
-    func testARunUnderTwentyMinutesIsNoBlock() {
-        XCTAssertEqual(blocks(asleep(1740, 1759) + up(1759, 1800)), [])
-        XCTAssertEqual(blocks(asleep(1740, 1760) + up(1760, 1800)).map(\.window), [span(1740, 1760)])
+    /// A run under 15 minutes (first sleep minute to last + 1; `minNapLength`, aligned with the ring's
+    /// nap floor) is no block; 15 minutes is.
+    func testARunUnderFifteenMinutesIsNoBlock() {
+        XCTAssertEqual(blocks(asleep(1740, 1754) + up(1754, 1800)), [])
+        XCTAssertEqual(blocks(asleep(1740, 1755) + up(1755, 1800)).map(\.window), [span(1740, 1755)])
     }
 
     /// Sleep minutes inside a staged session's in-bed span are the session's: only the ones outside it

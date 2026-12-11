@@ -1266,16 +1266,17 @@ extension DeviceOwnershipAppTests {
         XCTAssertEqual(try napRows(store), ["13.0…14.0 asleep=60"])
     }
 
-    /// §21.5 step 4: a sleep under 20 minutes is no nap; one arriving is logged in the breadcrumbs.
-    func testASleepUnderTwentyMinutesIsNoNapAndIsLogged() throws {
+    /// §21.5 step 4 (floor aligned with the ring's, 15 min): a sleep under 15 minutes is no nap; one
+    /// arriving is logged in the breadcrumbs.
+    func testASleepUnderFifteenMinutesIsNoNapAndIsLogged() throws {
         let store = try makeStore()
         let observability = ObservabilityStore(defaults)
         let breadcrumbs = HelioBreadcrumbs(observability: observability, defaults: defaults, clock: { [unowned self] in self.clock })
-        _ = syncSessions([(-1, 7), (13, 13.25)], now: localHour(16), log: .strapOwnsAllTime, store: store,
+        _ = syncSessions([(-1, 7), (13, 13.2)], now: localHour(16), log: .strapOwnsAllTime, store: store,
                          breadcrumbs: breadcrumbs)
         XCTAssertEqual(try napRows(store), [])
         let lines = observability.metricRecords().filter { $0.source == HelioBreadcrumbs.source }.map(\.detail)
-        XCTAssertEqual(lines, ["the strap sent a sleep under 20 min; not a nap (§21.5: Amazfit doesn't record these)"])
+        XCTAssertEqual(lines, ["the strap sent a sleep under 15 min; not a nap (§21.5: Amazfit doesn't record these)"])
     }
 
     /// Sleeping in after a morning switch: the ring kept 23:00–07:00; the wearer switched to the strap at

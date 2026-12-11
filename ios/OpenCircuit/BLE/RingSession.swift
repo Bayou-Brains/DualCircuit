@@ -5103,6 +5103,7 @@ extension RingSession: CBPeripheralDelegate {
                     self.lastRingDataPersistedAt = frameAt
                     UserDefaults.standard.set(frameAt.timeIntervalSince1970,
                                               forKey: ReminderDefaults.lastRingDataAt)
+                    DeviceStatusStore.recordUpdate(.ringConn, at: frameAt)   // fork: Today's "last updated"
                 }
             }
             // Frames arriving while the link isn't `ready` mean discovery didn't land on this
@@ -5295,6 +5296,8 @@ extension RingSession: CBPeripheralDelegate {
             if let b = battery {
                 self.batteryPercent = b
                 self.batteryFetchedAt = Date()   // dedicated freshness anchor (#57)
+                // Fork: remember it per device so Today's dual-device rows have it after a relaunch.
+                DeviceStatusStore.recordBattery(.ringConn, percent: b, charging: self.charging, at: self.batteryFetchedAt ?? Date())
                 // Charging inference: rolling window of distinct readings (#60).
                 if self.batteryTrend.last != b {
                     self.batteryTrend.append(b)

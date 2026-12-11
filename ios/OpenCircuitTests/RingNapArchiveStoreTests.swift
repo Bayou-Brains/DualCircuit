@@ -348,8 +348,8 @@ final class RingNapArchiveStoreTests: XCTestCase {
         XCTAssertEqual(health.writes, 0)
     }
 
-    /// A daytime nap seen by passes every 20 min while it runs: no row until an hour of non-sleep
-    /// records follows it, then one row, written to Health once.
+    /// A daytime nap seen by passes every 20 min while it runs: no row until 15 min of non-sleep
+    /// records follow it (it is only pending until then), then one row, written to Health once.
     func testANapInProgressIsStoredOnceClosedAndWrittenOnce() async throws {
         let store = try makeStore()
         let health = FakeSleepHealth()
@@ -360,7 +360,7 @@ final class RingNapArchiveStoreTests: XCTestCase {
             archive = EpochArchive.merge(existing: archive, incoming: piece)
             RingSession.persistNaps(archive: archive, drained: piece, temperatures: [], store: store)
             try await flush(store, into: health)
-            if h < 15 + 10 / 60.0 { XCTAssertEqual(try rows(store).count, 0, "pass at \(h) h: still open") }
+            if h < 14 + 25 / 60.0 { XCTAssertEqual(try rows(store).count, 0, "pass at \(h) h: still open") }
         }
         XCTAssertEqual(try rows(store).count, 1)
         assertWindow(try rows(store).first, 13, 14 + 10 / 60.0)

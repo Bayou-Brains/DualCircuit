@@ -167,6 +167,15 @@ struct ContentView: View {
     @State private var autoSyncTrigger: AutoSyncLog.Trigger = .foreground
     /// Fork (build 113): guards the dual-mode ring auto-sync against overlapping runs.
     @State private var dualAutoSyncRunning = false
+    /// Fork: Dual-Device Mode on/off, observed (the setting lives in UserDefaults).
+    @AppStorage(DualDeviceMode.enabledKey) private var dualModeOn = false
+    /// Fork: which device(s) the manual Sync button pulls in Dual-Device Mode. Not persisted: every
+    /// launch starts on "both", so a one-device pick can't silently outlive its reason.
+    @State private var dualSyncTarget: DualSyncTarget = .both
+    /// Fork: a manual dual sync is running (the button shows progress and is disabled).
+    @State private var dualManualSyncRunning = false
+    /// Fork: which device(s) the last manual dual sync had to skip (not in range, busy), for one line of text.
+    @State private var dualSyncSkipped: [DeviceOwnershipLog.Family] = []
     /// Live heart rate when the app opens (decision 81): one foreground activation's memory.
     @State private var autoLiveHR = AutoLiveHeartRateCoordinator()
     /// Tracks whether the ring was at 100 % (charged) in the current connection so the
@@ -634,6 +643,10 @@ struct ContentView: View {
                 // The date, then Sleep · Recovery · Strain with the day's sentence (decision 93), first.
                 TodayDateRow()
                 todayScoresCard
+                // Fork: Dual-Device Mode shows each device on its own row (battery, last sync, last updated).
+                if dualModeOn {
+                    DualDevicesCard()
+                }
                 if ringActive {
                     connectionCard
                 } else {
@@ -1592,40 +1605,63 @@ struct ContentView: View {
     /// for the other's sync (`DualDeviceConfig.healthHorizon`) are written now.
     @MainActor
     private func forceSyncBoth() async {
-        for family in DualSyncPlan.manual(configured: DualDeviceMode.configured()) {
+        await syncDual(target: .both)
+    }
+
+    /// The manual dual sync for `target`: each chosen, set-up device in `DualSyncPlan.manual` order
+    /// (strap, then ring), one after the other, through the same per-device paths as pull-to-refresh and
+    /// the app-open auto-sync. Then both Health passes. A device that was skipped is recorded so the
+    /// Sync card can say so instead of looking like it worked.
+    @MainActor
+    private func syncDual(target: DualSyncTarget) async {
+        guard !dualManualSyncRunning else { return }
+        dualManualSyncRunning = true
+        defer { dualManualSyncRunning = false }
+        let configured = DualDeviceMode.configured()
+        var skipped: [DeviceOwnershipLog.Family] = []
+        for family in target.effective(configured: configured).families(configured: configured) {
             switch family {
-            case .zeppOS: await syncStrapForDual()
-            case .ringConn: await syncRingForDual()
+            case .zeppOS:
+                let synced = await syncStrapForDual()
+                if !synced { skipped.append(.zeppOS) }
+            case .ringConn:
+                let synced = await syncRingForDual()
+                if !synced { skipped.append(.ringConn) }
             }
         }
+        dualSyncSkipped = skipped
         await flushBothForDual()
     }
 
+    /// Whether the strap was synced (false: absent or busy, so skipped).
     @MainActor
-    private func syncStrapForDual() async {
+    private func syncStrapForDual() async -> Bool {
         helio.setLocalStore(LocalStore(modelContext))
         _ = helio.reconnectKnown()
         for _ in 0 ..< 100 where helio.session?.ready != true {   // ~10 s to come into range
             try? await Task.sleep(for: .milliseconds(100))
         }
-        guard let strap = helio.session, strap.ready else { return }   // absent: on to the ring
+        guard let strap = helio.session, strap.ready else { return false }   // absent: on to the ring
         if !strap.syncing { strap.syncHistory(manual: true) }
         for _ in 0 ..< 20 where !strap.syncing { try? await Task.sleep(for: .milliseconds(50)) }
         for _ in 0 ..< 1_200 where strap.syncing { try? await Task.sleep(for: .milliseconds(100)) }   // ~120 s cap
+        return true
     }
 
+    /// Whether the ring was synced (false: absent, not streaming or busy, so skipped).
     @MainActor
-    private func syncRingForDual() async {
-        guard scanner.hasSavedRing else { return }
+    private func syncRingForDual() async -> Bool {
+        guard scanner.hasSavedRing else { return false }
         if scanner.session?.ready != true { _ = scanner.reconnectKnownPeripheral() }
         for _ in 0 ..< 100 where scanner.session?.ready != true {   // ~10 s to come into range
             try? await Task.sleep(for: .milliseconds(100))
         }
         guard let ring = scanner.session, ring.ready,
-              !ring.syncing, !ring.monitoring, !ring.notStreaming else { return }
+              !ring.syncing, !ring.monitoring, !ring.notStreaming else { return false }
         ring.syncHistory(manual: true)
         for _ in 0 ..< 20 where !ring.syncing { try? await Task.sleep(for: .milliseconds(50)) }
         for _ in 0 ..< 950 where ring.syncing { try? await Task.sleep(for: .milliseconds(100)) }      // ~95 s cap
+        return true
     }
 
     /// The strap's Health pass, then the ring's, awaited in turn (one flush at a time).
@@ -2547,6 +2583,54 @@ struct ContentView: View {
         }
     }
 
+    /// Fork: the Sync button in Dual-Device Mode. "Sync both" (strap, then ring, one after the other) is
+    /// the default; a picker above it chooses just the ring or just the strap. The label always names what
+    /// the tap will do. Pull-to-refresh and the app-open auto-sync keep pulling both on their own.
+    @ViewBuilder
+    private var dualSyncControls: some View {
+        let configured = DualDeviceMode.configured()
+        let offered = DualSyncTarget.offered(configured: configured)
+        let target = dualSyncTarget.effective(configured: configured)
+        if offered.count > 1 {
+            Picker("Sync", selection: $dualSyncTarget) {
+                ForEach(offered, id: \.self) { Text(Self.dualTargetPickerLabel($0)).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .disabled(dualManualSyncRunning)
+        }
+        Button {
+            Task { await syncDual(target: target) }
+        } label: {
+            Label(dualManualSyncRunning ? String(localized: "Syncing…") : Self.dualSyncButtonTitle(target),
+                  systemImage: "arrow.triangle.2.circlepath")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(dualManualSyncRunning || target.families(configured: configured).isEmpty)
+        if !dualManualSyncRunning, !dualSyncSkipped.isEmpty {
+            Text(dualSyncSkipped.map { $0 == .ringConn
+                    ? String(localized: "The ring wasn't ready, so it was skipped.")
+                    : String(localized: "The strap wasn't ready, so it was skipped.") }.joined(separator: " "))
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
+    static func dualSyncButtonTitle(_ target: DualSyncTarget) -> String {
+        switch target {
+        case .both: return String(localized: "Sync both")
+        case .ring: return String(localized: "Sync ring")
+        case .strap: return String(localized: "Sync strap")
+        }
+    }
+
+    static func dualTargetPickerLabel(_ target: DualSyncTarget) -> String {
+        switch target {
+        case .both: return String(localized: "Both")
+        case .ring: return String(localized: "Ring")
+        case .strap: return String(localized: "Strap")
+        }
+    }
+
     private var syncCard: some View {
         card {
             HStack {
@@ -2556,8 +2640,11 @@ struct ContentView: View {
             }
             freshnessRow
             Divider()
+            // Fork: Dual-Device Mode syncs both devices by default, or just the one picked here.
+            if dualModeOn {
+                dualSyncControls
+            } else if ringActive {
             // Ring only: the Helio Strap's "Sync now" is on its own card (#215).
-            if ringActive {
             Button {
                 session?.syncHistory(manual: true)   // user-initiated: drains both channels (0x00 sleep + 0x03 all-day), bypasses overnight-quiet gate
             } label: {

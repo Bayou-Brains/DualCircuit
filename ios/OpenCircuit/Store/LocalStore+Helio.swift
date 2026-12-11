@@ -879,7 +879,7 @@ final class HelioStoreSink: HelioHistorySink {
         }
         for sleep in split.tooShort where napLogged.insert(sleep.window).inserted {
             // §21.5 step 4: the strap shouldn't send these, so one arriving says the rule is wrong.
-            helioLog.notice("helio: sleep session \(Self.clockSpan(sleep.window, in: sleep.recordedTimeZone), privacy: .public) is under 20 min; not a nap")
+            helioLog.notice("helio: sleep session \(Self.clockSpan(sleep.window, in: sleep.recordedTimeZone), privacy: .public) is under 15 min; not a nap")
             breadcrumbs?.strapSleepTooShort(day: Calendar.current.startOfDay(for: sleep.window.end))
         }
         // Review-224e S-2: a sleep more than 60 min from the night's longer part is kept out of its

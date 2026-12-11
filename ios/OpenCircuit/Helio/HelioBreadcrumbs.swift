@@ -244,12 +244,12 @@ final class HelioBreadcrumbs {
         }
     }
 
-    /// #231 (ZEPP_PROTOCOL.md §21.5 step 4): the strap sent a sleep under 20 minutes. Amazfit says it
+    /// #231 (ZEPP_PROTOCOL.md §21.5 step 4): the strap sent a sleep under 15 minutes (DualCircuit's floor). Amazfit says it
     /// doesn't record these, so one arriving says the phone-side nap rule is wrong. No time, no length.
     /// At most one line per day per 12 h window.
     func strapSleepTooShort(day: Date) {
         keyed("sleep-too-short-\(Int(day.timeIntervalSince1970))", .sync, perWindow: 1) {
-            "the strap sent a sleep under 20 min; not a nap (§21.5: Amazfit doesn't record these)"
+            "the strap sent a sleep under 15 min; not a nap (§21.5: Amazfit doesn't record these)"
         }
     }
 

@@ -652,7 +652,10 @@ final class HelioSession: WearableSession {
             let text = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             if firmwareVersion == nil, !text.isEmpty { firmwareVersion = text }
         case .batteryLevel:
-            if let level = ZeppBatteryLevelCharacteristic.parse(bytes), !isAuthenticated { batteryPercent = level }
+            if let level = ZeppBatteryLevelCharacteristic.parse(bytes), !isAuthenticated {
+                batteryPercent = level
+                DeviceStatusStore.recordBattery(.zeppOS, percent: level, charging: nil, at: clock())
+            }
         case .heartRateMeasurement:
             // With a key, `0x2A37` comes only from the stream this app starts (§7.1). Anything else
             // (the Heart Rate Broadcast setting, HEALTH 83, say) is the strap talking on its own: noted, never shown.
@@ -666,6 +669,7 @@ final class HelioSession: WearableSession {
                   LiveHR.validBPM.contains(measurement.beatsPerMinute) else { return }
             liveHR = measurement.beatsPerMinute
             liveHRAt = now
+            DeviceStatusStore.recordUpdate(.zeppOS, at: now)   // fork: Today's "last updated"
             rrIntervalsReceived += measurement.rrIntervals.count
             if !isAuthenticated { tierZeroHeartRateSeen = true }
             heartRateObserver?(measurement.beatsPerMinute, now)
@@ -1078,6 +1082,7 @@ final class HelioSession: WearableSession {
             if let battery = ZeppBatteryStatus.parse(payload) {
                 batteryPercent = battery.level
                 charging = battery.isCharging ?? false
+                DeviceStatusStore.recordBattery(.zeppOS, percent: battery.level, charging: battery.isCharging, at: clock())
             }
             advance(from: .battery)
         case ZeppEndpoint.time:
@@ -1345,6 +1350,7 @@ final class HelioSession: WearableSession {
         if !interrupted {
             lastSyncAt = now
             DualDeviceMode.recordSync(.zeppOS, at: now)   // fork: Dual-Device Mode bookkeeping
+            DeviceStatusStore.recordUpdate(.zeppOS, at: now)
         }
         if phase == .syncing { phase = .ready }
         syncStatus = Self.status(for: result)
