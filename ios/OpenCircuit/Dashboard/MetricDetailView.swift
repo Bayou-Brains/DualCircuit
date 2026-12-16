@@ -76,6 +76,10 @@ struct MetricDetailView: View {
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 240)
                 }
+                // Fork (build 116): every heart-rate reading in a chosen range, with time above a line.
+                if metric == .restingHR {
+                    HeartRateZoomEntryRow()
+                }
                 // On-demand Measure, under the chart in EVERY range (#245, decision 47), so changing
                 // the Day / 14 / 30 picker never takes the button away. Only the two vitals a device
                 // can read on demand have one; the rest get nothing.

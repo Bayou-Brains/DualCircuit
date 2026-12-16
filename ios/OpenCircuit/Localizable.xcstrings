@@ -2362,6 +2362,22 @@
         }
       }
     },
+    "%@ of the time with readings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ der Zeit mit Messwerten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ del tiempo con lecturas"
+          }
+        }
+      }
+    },
     "%@ of your logged headaches landed on a morning this check could use. It needs at least %@ before it can conclude anything either way, and usually a good deal more." : {
       "localizations" : {
         "de" : {
@@ -2558,6 +2574,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ a lo largo del día. %@"
+          }
+        }
+      }
+    },
+    "%@ to %@ (%@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ bis %2$@ (%3$@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ to %2$@ (%3$@)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ a %2$@ (%3$@)"
           }
         }
       }
@@ -4688,6 +4726,22 @@
         }
       }
     },
+    "1 h" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Std."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 h"
+          }
+        }
+      }
+    },
     "1 headache logged this month" : {
       "localizations" : {
         "de" : {
@@ -4854,6 +4908,22 @@
         }
       }
     },
+    "4 h" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4 Std."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4 h"
+          }
+        }
+      }
+    },
     "7d" : {
       "localizations" : {
         "de" : {
@@ -4882,6 +4952,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prom. 7 d"
+          }
+        }
+      }
+    },
+    "12 h" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "12 Std."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "12 h"
           }
         }
       }
@@ -5192,6 +5278,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Una solicitud más reciente de alarma para despertar reemplazó a esta."
+          }
+        }
+      }
+    },
+    "A range can be up to 24 hours, so this shows the first 24." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Zeitraum kann bis zu 24 Stunden lang sein, daher werden die ersten 24 angezeigt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un rango puede durar hasta 24 horas, así que se muestran las primeras 24."
           }
         }
       }
@@ -5734,6 +5836,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Puntuación de actividad¹"
+          }
+        }
+      }
+    },
+    "Activity starts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beginn der Aktivität"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicio de la actividad"
           }
         }
       }
@@ -8045,6 +8163,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recordatorio de hora de dormir"
+          }
+        }
+      }
+    },
+    "Before and after" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Davor und danach"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes y después"
           }
         }
       }
@@ -11559,6 +11693,22 @@
         }
       }
     },
+    "Drag across the chart to read any moment. Gaps of more than 6 minutes with no reading are left blank and never counted as time above." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wische über das Diagramm, um jeden Moment abzulesen. Lücken von mehr als 6 Minuten ohne Messwert bleiben leer und zählen nie als Zeit darüber."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desliza sobre el gráfico para leer cualquier momento. Los huecos de más de 6 minutos sin lecturas quedan en blanco y nunca cuentan como tiempo por encima."
+          }
+        }
+      }
+    },
     "Drag to reorder. A hidden card stays here, so you can turn it back on." : {
       "localizations" : {
         "de" : {
@@ -14349,6 +14499,28 @@
         }
       }
     },
+    "Heart rate chart. %@ above %@ bpm, max %@ bpm." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herzfrequenz-Diagramm. %1$@ über %2$@ bpm, Maximum %3$@ bpm."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Heart rate chart. %1$@ above %2$@ bpm, max %3$@ bpm."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gráfico de frecuencia cardiaca. %1$@ por encima de %2$@ bpm, máximo %3$@ bpm."
+          }
+        }
+      }
+    },
     "Heart rate recovery" : {
       "localizations" : {
         "de" : {
@@ -14489,6 +14661,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zonas de frecuencia cardiaca"
+          }
+        }
+      }
+    },
+    "Heart Rate Zoom" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herzfrequenz-Zoom"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom de frecuencia cardiaca"
           }
         }
       }
@@ -17116,6 +17304,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Iluminar anillo"
+          }
+        }
+      }
+    },
+    "Line at %@ bpm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linie bei %@ bpm"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Línea en %@ bpm"
           }
         }
       }
@@ -20050,6 +20254,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aún no hay frecuencia cardiaca hoy"
+          }
+        }
+      }
+    },
+    "No heart-rate readings in this range." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Herzfrequenzwerte in diesem Zeitraum."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay lecturas de frecuencia cardiaca en este rango."
           }
         }
       }
@@ -24073,6 +24293,28 @@
         }
       }
     },
+    "Peak at %@ · %@ readings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spitze um %1$@ · %2$@ Messwerte"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Peak at %1$@ · %2$@ readings"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pico a las %1$@ · %2$@ lecturas"
+          }
+        }
+      }
+    },
     "percent" : {
       "localizations" : {
         "de" : {
@@ -24133,6 +24375,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elige una noche para exportar."
+          }
+        }
+      }
+    },
+    "Pick a time range, like a game with an hour either side, and see every reading and your time above 150 bpm." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle einen Zeitraum, etwa ein Spiel mit je einer Stunde davor und danach, und sieh jeden Messwert und deine Zeit über 150 bpm."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige un rango de tiempo, como un partido con una hora antes y después, y ve cada lectura y tu tiempo por encima de 150 bpm."
+          }
+        }
+      }
+    },
+    "Pick an end after the start." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle ein Ende nach dem Beginn."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige un final posterior al inicio."
           }
         }
       }
@@ -26591,6 +26865,22 @@
         }
       }
     },
+    "Save to Files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In „Dateien“ sichern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar en Archivos"
+          }
+        }
+      }
+    },
     "Save to Health" : {
       "localizations" : {
         "de" : {
@@ -26677,6 +26967,22 @@
         }
       }
     },
+    "Saved to %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In %@ gesichert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardado en %@."
+          }
+        }
+      }
+    },
     "Saved to Apple Health as a submaximal estimate." : {
       "localizations" : {
         "de" : {
@@ -26689,6 +26995,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardado en Salud como estimación submáxima."
+          }
+        }
+      }
+    },
+    "Saved to Files." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In „Dateien“ gesichert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardado en Archivos."
           }
         }
       }
@@ -27533,6 +27855,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hoja para compartir"
+          }
+        }
+      }
+    },
+    "Share…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teilen…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir…"
+          }
+        }
+      }
+    },
+    "Shared." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geteilt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartido."
           }
         }
       }
@@ -33905,6 +34259,22 @@
         }
       }
     },
+    "This stays open until you tap Done, so you can save the file and share it as many times as you like." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das bleibt offen, bis du auf „Fertig“ tippst, damit du die Datei so oft sichern und teilen kannst, wie du willst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto queda abierto hasta que toques OK, así que puedes guardar el archivo y compartirlo cuantas veces quieras."
+          }
+        }
+      }
+    },
     "This strap doesn't offer history over Bluetooth" : {
       "localizations" : {
         "de" : {
@@ -34001,6 +34371,22 @@
         }
       }
     },
+    "Threshold" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schwelle"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umbral"
+          }
+        }
+      }
+    },
     "Thu" : {
       "localizations" : {
         "de" : {
@@ -34045,6 +34431,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hora"
+          }
+        }
+      }
+    },
+    "Time above %@ bpm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeit über %@ bpm"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiempo por encima de %@ bpm"
           }
         }
       }
@@ -38217,6 +38619,22 @@
         }
       }
     },
+    "Your file is ready" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Datei ist fertig"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu archivo está listo"
+          }
+        }
+      }
+    },
     "Your goal for the day tonight's sleep ends on, weekday or weekend. Change it in Profile." : {
       "localizations" : {
         "de" : {
@@ -38983,6 +39401,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Las zonas comienzan en estos porcentajes de tu máximo: 50, 60, 70, 80 y 90 %."
+          }
+        }
+      }
+    },
+    "Zoom in on heart rate" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herzfrequenz vergrößern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ampliar la frecuencia cardiaca"
           }
         }
       }

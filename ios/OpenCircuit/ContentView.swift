@@ -74,8 +74,6 @@ struct ContentView: View {
     @State private var showCalibration = false
     @StateObject private var calibration = CalibrationSessionManager()
     /// Raw-capture export state for the activity-channel probe (debug / RE — issue #93).
-    @State private var probeExportURL: URL?
-    @State private var showProbeShareSheet = false
     /// Women's health feature gate (#78). Matches the key in UserProfileSettingsView.
     @AppStorage("userProfile.womensHealthEnabled") private var womensHealthEnabled = false
     /// Headache-log feature gate. Same key as the Profile toggle, but read through
@@ -503,12 +501,6 @@ struct ContentView: View {
                 Task { await calibration.refreshLatestEstimateIfNeeded(minInterval: 2) }
             }) {
                 CalibrationSessionView(manager: calibration, session: session)
-            }
-            // Probe/raw-capture share sheet — hoisted to the TabView so it presents regardless of which
-            // tab triggered it (the DEBUG "Share raw history capture" button lives in the Today sync
-            // card, while the activity probe now lives in Background Activity and uses that screen's own sheet).
-            .sheet(isPresented: $showProbeShareSheet) {
-                if let url = probeExportURL { ShareActivityView(url: url) }
             }
             // Deep links, hoisted to the TabView so they land whichever tab is showing. Three hosts
             // share the app's single registered scheme: `opencircuit://workout/active` (the workout
@@ -3039,8 +3031,7 @@ struct ContentView: View {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
         do {
             try log.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
-            probeExportURL = url
-            showProbeShareSheet = true
+            ExportFilePresenter.present(url)
         } catch {
             ringLog.error("activity probe: failed to write capture file: \(error.localizedDescription, privacy: .public)")
         }

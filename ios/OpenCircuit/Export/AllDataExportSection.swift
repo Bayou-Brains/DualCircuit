@@ -6,7 +6,6 @@ import OpenCircuitKit
 /// background) and the one-tap "Export All Data & Diagnostics" button (`AllDataExport`).
 struct AllDataExportSection: View {
     @Environment(\.modelContext) private var modelContext
-    @State private var exportURL: URL?
     @State private var exporting = false
     @State private var errorText: String?
     @State private var tick = Date()
@@ -40,9 +39,6 @@ struct AllDataExportSection: View {
             Text("The app syncs automatically when you open it (if the last sync is over 5 minutes old) and in the background when iOS allows. Export makes one .zip with every stored reading (CSV), a summary and a diagnostics log — no passwords or device keys — to share with whoever is helping you debug.")
         }
         .onReceive(timer) { tick = $0 }
-        .sheet(isPresented: Binding(get: { exportURL != nil }, set: { if !$0 { exportURL = nil } })) {
-            if let exportURL { ShareActivityView(url: exportURL) }
-        }
     }
 
     private var foregroundText: String {
@@ -69,7 +65,7 @@ struct AllDataExportSection: View {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(50))
             do {
-                exportURL = try AllDataExport.build(store: LocalStore(modelContext))
+                ExportFilePresenter.present(try AllDataExport.build(store: LocalStore(modelContext)))
             } catch {
                 errorText = String(localized: "Export failed: ") + error.localizedDescription
             }

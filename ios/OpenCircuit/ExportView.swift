@@ -25,16 +25,9 @@ struct ExportView: View {
     @State private var lastExported: Date?
     @State private var newSessionCount = 0
 
-    @State private var exportURL: URL?
-    @State private var showShareSheet = false
     @State private var isExporting = false
     @State private var errorMessage: String?
     @State private var statusMessage: String?
-
-    /// Held between building the file and the share sheet CLOSING, so the export watermark advances
-    /// only once the user has actually sent the file somewhere — a cancelled share must not consume
-    /// the nights it contained.
-    @State private var pendingSharePayload: ExportBuilder.Payload?
 
     @State private var showFolderImporter = false
     @State private var folderName: String? = ExportDestination.chosenFolderName
@@ -183,13 +176,6 @@ struct ExportView: View {
                       allowsMultipleSelection: false) { result in
             chooseFolder(result)
         }
-        .sheet(isPresented: $showShareSheet) {
-            if let url = exportURL {
-                ShareActivityView(url: url) { completed in
-                    shareFinished(completed)
-                }
-            }
-        }
     }
 
     /// Wording for the "New only" mode. Split out because "nothing new SINCE THEN" is a lie on an
@@ -302,10 +288,13 @@ struct ExportView: View {
                 case .temporaryFile(let url, let reason):
                     // NOT yet delivered — the user still has to pick a destination in the sheet, and
                     // they may cancel. The watermark waits for `shareFinished`.
-                    pendingSharePayload = payload
-                    exportURL = url
                     statusMessage = joined(reason, payload.rangeNotice)
-                    showShareSheet = true
+                    // Presented by UIKit over the screen (build 116), so a re-render here can't close
+                    // it before a destination is picked. The payload rides in the closure, not in
+                    // view state, so the watermark can't be lost to a state reset either.
+                    ExportFilePresenter.present(url) { delivered in
+                        shareFinished(payload, delivered: delivered)
+                    }
                 }
             }
         } catch ExportBuilder.Failure.sessionNotStored {
@@ -325,12 +314,10 @@ struct ExportView: View {
         return text.isEmpty ? nil : text
     }
 
-    /// The share sheet closed. `completed` is true only when the user actually sent the file
+    /// The file screen closed. `delivered` is true only when the user actually saved or shared the file
     /// somewhere; a cancel leaves the watermark where it was, so those nights stay claimable.
-    private func shareFinished(_ completed: Bool) {
-        guard let payload = pendingSharePayload else { return }
-        pendingSharePayload = nil
-        guard completed else { return }
+    private func shareFinished(_ payload: ExportBuilder.Payload, delivered: Bool) {
+        guard delivered else { return }
         commitWatermark(payload, store: LocalStore(modelContext))
         refreshSessions()
     }
@@ -340,25 +327,4 @@ struct ExportView: View {
     private func commitWatermark(_ payload: ExportBuilder.Payload, store: LocalStore) {
         try? ExportBuilder.commitWatermark(payload, store: store)
     }
-}
-
-// MARK: - UIActivityViewController bridge
-
-/// Wraps `UIActivityViewController` for the system share sheet (iOS 17 compatible).
-/// Internal (not file-private) — also reused by the Debug card's raw-capture export (ContentView).
-struct ShareActivityView: UIViewControllerRepresentable {
-    let url: URL
-    /// Called when the sheet closes, with whether the user actually completed a share. Optional and
-    /// defaulted so existing call sites that only want to present the sheet are unchanged.
-    var onFinish: ((Bool) -> Void)?
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        if let onFinish {
-            controller.completionWithItemsHandler = { _, completed, _, _ in onFinish(completed) }
-        }
-        return controller
-    }
-
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }

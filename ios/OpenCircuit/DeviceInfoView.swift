@@ -21,8 +21,6 @@ struct DeviceInfoView: View {
     @State private var showDisconnectConfirm = false
     @Environment(\.modelContext) private var modelContext
     @AppStorage(RingSession.diagnosticsCaptureKey) private var captureEnabled = false
-    @State private var diagnosticsURL: URL?
-    @State private var showDiagnosticShare = false
     @State private var diagnosticsError: String?
     @State private var showRepairImporter = false
     @State private var repairResult: String?
@@ -236,9 +234,6 @@ struct DeviceInfoView: View {
             Text("This turns off the ring's Bluetooth and disconnects it. To turn it back on, put the ring in its charging case — there's no way to re-enable Bluetooth remotely.")
         }
         .sheet(isPresented: $showRingPicker) { RingPickerSheet() }
-        .sheet(isPresented: $showDiagnosticShare) {
-            if let url = diagnosticsURL { DiagnosticShareView(url: url) }
-        }
     }
 
     // MARK: - Diagnostics — exportable triage bundle (#111)
@@ -418,8 +413,7 @@ struct DeviceInfoView: View {
             .appendingPathComponent("opencircuit-diagnostics-\(stamp).txt")
         do {
             try report.write(to: url, atomically: true, encoding: .utf8)
-            diagnosticsURL = url
-            showDiagnosticShare = true
+            ExportFilePresenter.present(url)
         } catch {
             diagnosticsError = String(localized: "Couldn't write diagnostics: \(error.localizedDescription)")
         }
@@ -522,14 +516,4 @@ private struct RingPickerSheet: View {
         if rssi > -80 { return AnyShapeStyle(.secondary) }
         return AnyShapeStyle(.tertiary)
     }
-}
-
-/// Wraps `UIActivityViewController` for sharing the diagnostics file (#111). Mirrors `ExportView`'s
-/// share bridge.
-private struct DiagnosticShareView: UIViewControllerRepresentable {
-    let url: URL
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
-    }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

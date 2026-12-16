@@ -41,10 +41,8 @@ struct ActivityLogView: View {
     @State private var metricRecords: [MetricRecord] = []
     @State private var refreshStatus: UIBackgroundRefreshStatus = .available
     @State private var period: LogPeriod = .week
-    @State private var shareItem: URL?
     // Release builds show the ring RE tools only once unlocked from Profile's version line.
     @AppStorage(DeveloperTools.unlockedKey) private var developerToolsUnlocked = false
-    @State private var showShare = false
 
     private var filteredRecords: [TaskRecord] {
         guard let cutoff = period.cutoff() else { return records }
@@ -145,8 +143,7 @@ struct ActivityLogView: View {
             // and hidden in store builds until unlocked (DeveloperTools). Moved here from the Profile tab.
             if let session, DeveloperTools.isVisible(unlocked: developerToolsUnlocked) {
                 RingDebugToolsSection(session: session) { url in
-                    shareItem = url
-                    showShare = true
+                    ExportFilePresenter.present(url)
                 }
             }
         }
@@ -158,11 +155,6 @@ struct ActivityLogView: View {
                     Image(systemName: "square.and.arrow.up")
                 }
                 .accessibilityLabel("Export log")
-            }
-        }
-        .sheet(isPresented: $showShare) {
-            if let url = shareItem {
-                ShareActivityView(url: url)
             }
         }
         .onAppear {
@@ -178,8 +170,7 @@ struct ActivityLogView: View {
         let fileName = "opencircuit-log-\(period.rawValue)-\(Int(Date().timeIntervalSince1970)).txt"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
         guard (try? lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)) != nil else { return }
-        shareItem = url
-        showShare = true
+        ExportFilePresenter.present(url)
     }
 
     private func timeRow(_ label: String, _ date: Date?) -> some View {

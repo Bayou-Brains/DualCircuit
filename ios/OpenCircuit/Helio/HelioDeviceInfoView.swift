@@ -17,7 +17,6 @@ struct HelioDeviceInfoView: View {
     /// appear and whenever the link or session phase moves, not on every render.
     @State private var hasKey = HelioKeyStore.shared.hasKey
     @State private var keyRejected = HelioKeyStore.shared.isRejected
-    @State private var diagnosticsURL: URL?
     /// Decision 33's step-count wake (`HelioHealthWake`).
     @State private var healthWake = HelioHealthWake.shared.isEnabled
     @State private var diagnosticsError: String?
@@ -158,9 +157,6 @@ struct HelioDeviceInfoView: View {
         } message: {
             Text("OpenCircuit stops syncing until you connect again.")
         }
-        .sheet(isPresented: Binding(get: { diagnosticsURL != nil }, set: { if !$0 { diagnosticsURL = nil } })) {
-            if let diagnosticsURL { ShareActivityView(url: diagnosticsURL) }
-        }
     }
 
     /// The strap's diagnostics bundle (#233): sync history and the link breadcrumbs, as a text file.
@@ -171,7 +167,7 @@ struct HelioDeviceInfoView: View {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("opencircuit-strap-diagnostics-\(stamp).txt")
         do {
             try report.write(to: url, atomically: true, encoding: .utf8)
-            diagnosticsURL = url
+            ExportFilePresenter.present(url)
         } catch {
             diagnosticsError = String(localized: "Couldn't write diagnostics: \(error.localizedDescription)")
         }
